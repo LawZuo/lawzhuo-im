@@ -261,4 +261,132 @@ public class IMSender {
             listenerMulticaster.multicast(IMListenerType.SYSTEM_MESSAGE, List.of(result));
         }
     }
+
+    /**
+     * 发送群聊消息
+     */
+    public <T> void sendGroupMessage(IMGroupMessage<T> message) {
+
+        // 消息需要推送的设备
+        List<Integer> recvTerminals = message.getRecvTerminals();
+        // 需要推送的用户
+        List<Long> recvIds = message.getRecvIds();
+
+        // 离线设备
+        List<IMUserInfo> offlineUsers = new ArrayList<>();
+
+        // 接收方：redisKey → 用户信息（LinkedHashMap 保证遍历顺序与 multiGet 结果下标一致）
+        LinkedHashMap<String, IMUserInfo> recvKeyToUser = new LinkedHashMap<>();
+        if (!CollUtil.isEmpty(recvIds) && !CollUtil.isEmpty(recvTerminals)) {
+            for (Integer terminal : recvTerminals) {
+                for (Long id: recvIds) {
+                    // 添加用户多设备
+                    String key = IMRedisKey.userServerIdKey(id, terminal);
+                    recvKeyToUser.put(key, new IMUserInfo(id, terminal));
+                }
+            }
+        }
+
+        // 发送方其他终端 与 selfKeys 按下标一一对应
+        List<String> selfKeys = new ArrayList<>();
+        List<Integer> selfOtherTerminals = null;
+        IMUserInfo sender = message.getSender();
+        if (message.getSendToSelf()) {
+            // 发送给自己的其他终端
+            Long senderId = sender.getId();
+            List<Integer> terminals = IMTerminalType.codes();
+            selfOtherTerminals = new ArrayList<>(terminals);
+            for (Integer terminal : terminals) {
+                if (terminal.equals(sender.getTerminal())) {
+                    continue;
+                }
+                selfKeys.add(IMRedisKey.userServerIdKey(senderId, terminal));
+                selfOtherTerminals.add(terminal);
+            }
+
+        }
+
+        // 合并，总发送数量 = 邀请好友设备 + 自己其他设备
+        int recvKeyCount = recvKeyToUser.size();
+        int totalKeys = recvKeyCount + selfKeys.size();
+        List<Object> serverIds = Collections.emptyList();
+        if (totalKeys > 0) {
+            List<String> keys = new ArrayList<>(totalKeys);
+            keys.addAll(recvKeyToUser.keySet());
+            keys.addAll(selfKeys);
+            // 批量拉取服务id
+            serverIds = redisMQTemplate.opsForValue().multiGet(keys);
+        }
+
+        // 推送用户群组信息
+        if (!recvKeyToUser.isEmpty()) {
+            // map<服务器id,list<接收方>>
+            HashMap<Integer, List<IMUserInfo>> serverMap = new HashMap<>();
+            int idx = 0;
+            for (Map.Entry<String, IMUserInfo> entry : recvKeyToUser.entrySet()) {
+                // 获取channelId
+                Integer serverId = (Integer) serverIds.get(idx++);
+                if (!Objects.isNull(serverId)) {
+                    // 在线终端
+                    serverMap.computeIfAbsent(serverId, k -> new ArrayList<>()).add(entry.getValue());
+                } else {
+                    // 离线终端
+                    offlineUsers.add(entry.getValue());
+                }
+            }
+            // 逐个推送消息
+            for (Map.Entry<Integer, List<IMUserInfo>> entry: serverMap.entrySet()) {
+                pushGroupMessage(
+                        entry.getKey(),
+                        sender,
+                        entry.getValue(),
+                        message.getSendResult(),
+                        message.getData()
+                );
+            }
+        }
+        // 推送给自己其他终端
+        if (!selfKeys.isEmpty()) {
+            Long senderId = sender.getId();
+
+            for (int i = 0; i < selfKeys.size(); i++) {
+                // 获取终端连接的channelId
+                Integer serverId = (Integer)serverIds.get(recvKeyCount + i);
+                // 如果终端在线，将数据存储至redis，等待拉取推送
+                if (serverId != null) {
+                    // 自己的消息不需要回推消息结果
+                    List<IMUserInfo> receivers = List.of(new IMUserInfo(senderId, selfOtherTerminals.get(i)));
+                    pushGroupMessage(serverId, sender, receivers, false, message.getData());
+                }
+            }
+        }
+        // 对离线用户回复消息状态
+        if (message.getSendResult() && !offlineUsers.isEmpty()) {
+            IMBatchSendResult<T> result = new IMBatchSendResult<>();
+            result.setReceivers(offlineUsers);
+            result.setCode(IMSendCode.NOT_ONLINE.code());
+            result.setData(message.getData());
+            listenerMulticaster.multicast(IMListenerType.GROUP_MESSAGE, List.of(result));
+        }
+    }
+
+    /** 封装群聊 {@link IMRecvInfo} 并入对应 IM-server 的 Redis 群聊队列 */
+    private <T> void pushGroupMessage(
+            Integer serverId,  // channelId
+            IMUserInfo sender, // 发送用户
+            List<IMUserInfo> receivers, // 接受用户
+            Boolean sendResult, // 推送结果
+            T data // 推送数据
+    ) {
+        IMRecvInfo recvInfo = new IMRecvInfo();
+        recvInfo.setCmd(IMCmdType.GROUP_MESSAGE.code());
+        recvInfo.setReceivers(receivers);
+        recvInfo.setServiceName(appName);
+        recvInfo.setSendResult(sendResult);
+        recvInfo.setData(data);
+        recvInfo.setSender(sender);
+        // 推送到队列
+        String queueKey = String.join(":", IMRedisKey.IM_MESSAGE_GROUP_QUEUE, serverId.toString());
+        redisMQTemplate.opsForList().rightPush(queueKey, recvInfo);
+    }
 }

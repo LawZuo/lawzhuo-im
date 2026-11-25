@@ -1,5 +1,6 @@
 package law.implatform.service.impl;
 
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
 import law.implatform.entity.User;
 import law.implatform.exception.GlobalException;
@@ -18,7 +19,7 @@ import java.util.List;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class UserServiceImpl implements UserService {
+public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
     private final UserMapper userMapper;
     private final IMClient imClient;
@@ -50,6 +51,10 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserVO findUserById(Long id) {
         User user = userMapper.selectById(id);
+        if (user == null) {
+            return null;
+        }
+
         UserVO vo = new UserVO();
         BeanUtils.copyProperties(user, vo);
         vo.setOnline(imClient.isOnline(id));

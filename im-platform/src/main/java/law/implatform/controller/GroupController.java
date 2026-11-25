@@ -1,0 +1,65 @@
+package law.implatform.controller;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import law.imcommon.util.R;
+import law.implatform.annotation.RepeatSubmit;
+import law.implatform.model.dto.GroupNewDTO;
+import law.implatform.model.vo.GroupVO;
+import law.implatform.service.GroupService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/group")
+@RequiredArgsConstructor
+public class GroupController {
+
+    private final GroupService groupService;
+
+    // 发起群聊
+    @RepeatSubmit
+    @PostMapping("/new")
+    public R<GroupVO> newGroup(
+            @Valid @RequestBody GroupNewDTO groupNewDTO
+    ) {
+        return R.success(groupService.createGroup(groupNewDTO));
+    }
+
+    // 修改群聊信息
+    @RepeatSubmit
+    @PostMapping("/edit")
+    public R<GroupVO> editGroup(
+            @Valid @RequestBody GroupVO groupVO
+    ) {
+        return R.success(groupService.updateGroup(groupVO));
+    }
+
+    // 解散群聊
+    @RepeatSubmit
+    @DeleteMapping("/delete/{groupId}")
+    public R<Void> deleteGroup(
+            @NotNull(message = "群聊ID不能为空")
+            @PathVariable Long groupId
+    ) {
+        groupService.deleteGroup(groupId);
+        return R.success();
+    }
+
+    // 查询单个群聊
+    @GetMapping("/find/{groupId}")
+    public R<GroupVO> findGroup(
+            @NotNull(message = "群聊ID不能为空")
+            @PathVariable Long groupId
+    ) {
+        return R.success(groupService.findGroupById(groupId));
+    }
+
+    // 查询群聊列表
+    @GetMapping("/list")
+    public R<List<GroupVO>> findGroups(@RequestParam(defaultValue = "0") Long version) {
+        return R.success(groupService.findGroups(version));
+    }
+}

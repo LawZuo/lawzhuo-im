@@ -2,6 +2,7 @@ package law.implatform.controller;
 
 import jakarta.validation.Valid;
 import law.imcommon.util.R;
+import law.implatform.annotation.RepeatSubmit;
 import law.implatform.model.dto.PrivateMessageDTO;
 import law.imcommon.model.vo.PrivateMessageVO;
 import law.implatform.service.PrivateMessageService;
@@ -22,6 +23,7 @@ public class PrivateMessageController {
     private final PrivateMessageService privateMessageService;
 
     // 发送私聊消息
+    @RepeatSubmit
     @PostMapping("/send")
     public R<PrivateMessageVO> sendMessage(@Valid @RequestBody PrivateMessageDTO dto) {
         return R.success(privateMessageService.sendMessage(dto));

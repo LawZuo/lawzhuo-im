@@ -30,7 +30,12 @@ public enum MessageType {
     FRIEND_TOP(84, "好友会话置顶"),
     FRIEND_APPLY(85, "好友申请"),
     FRIEND_ACCEPT(86, "好友申请通过"),
-    FRIEND_REJECT(87, "好友申请被拒绝");
+    FRIEND_REJECT(87, "好友申请被拒绝"),
+
+    GROUP_NEW(90, "新增群聊"),
+    GROUP_DEL(91, "删除群聊"),
+    GROUP_DND(92, "群聊免打扰"),
+    GROUP_TOP(93, "群聊会话置顶");
 
     private final Integer code;
 

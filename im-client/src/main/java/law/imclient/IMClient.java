@@ -2,6 +2,7 @@ package law.imclient;
 
 import law.imclient.sender.IMSender;
 import law.imcommon.enums.IMTerminalType;
+import law.imcommon.model.IMGroupMessage;
 import law.imcommon.model.IMPrivateMessage;
 import law.imcommon.model.IMSystemMessage;
 import lombok.AllArgsConstructor;
@@ -69,5 +70,14 @@ public class IMClient {
      */
     public<T> void sendSystemMessage(IMSystemMessage<T> message){
         imSender.sendSystemMessage(message);
+    }
+
+    /**
+     * 发送群聊消息（发送结果通过MessageListener接收）
+     *
+     * @param message 群聊消息
+     */
+    public<T> void sendGroupMessage(IMGroupMessage<T> message){
+        imSender.sendGroupMessage(message);
     }
 }
