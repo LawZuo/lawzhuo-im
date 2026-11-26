@@ -18,13 +18,28 @@ spring:
     # 若写成 ${SPRING_PROFILES_ACTIVE}（无默认），变量未设置时 Spring 会把
     # 字面量 "${SPRING_PROFILES_ACTIVE}" 当作 profile 名而报 must contain a letter...
     active: ${SPRING_PROFILES_ACTIVE:dev}
+  autoconfigure:
+    # 容器早期创建的 BPP（Spring Data Web 的 projectingArgumentResolver、
+    # Actuator 的 health endpoint groups）会提前拉取依赖，使 Redisson /
+    # RedisConfig / Flyway 等 bean 在 AOP 自动代理注册前就被实例化，
+    # 触发 BeanPostProcessorChecker 的 "not eligible for auto-proxying" 警告。
+    # 本项目未使用 Pageable/Sort 参数绑定，直接排除该自动配置。
+    exclude:
+      - org.springframework.boot.autoconfigure.data.web.SpringDataWebAutoConfiguration
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    # 地址/端口/库名抽成变量，具体值来自 .env，未提供时用 application-dev.yml 的兜底值
-    url: jdbc:mysql://${mysql.host}:${mysql.port}/${mysql.database}?useSSL=false&useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true
+    # 与 im-server 一样直接用环境变量名占位；${MYSQL_HOST:127.0.0.1} 不依赖 profile 文件
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:law_im_message}?useSSL=false&useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USERNAME:}
+    password: ${MYSQL_PASSWORD:}
   # RedisTemplate / RedisUtils 由 im-common 的 RedisConfig 自动装配
+  # 与 im-server 的写法保持一致；.env 的 REDIS_HOST 等不会被自动映射，必须显式绑定
   data:
     redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      password: ${REDIS_PASSWORD:}
       timeout: 3s
   flyway:
     enabled: true

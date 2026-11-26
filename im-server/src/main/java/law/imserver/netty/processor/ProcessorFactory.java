@@ -18,6 +18,7 @@ public class ProcessorFactory {
             case PRIVATE_MESSAGE -> SpringContextHolder.getApplicationContext().getBean(PrivateMessageProcessor.class);
             case GROUP_MESSAGE ->  SpringContextHolder.getApplicationContext().getBean(GroupMessageProcessor.class);
             case FORCE_LOGOUT -> SpringContextHolder.getApplicationContext().getBean(ForceLogoutProcessor.class);
+            case SYSTEM_MESSAGE -> SpringContextHolder.getApplicationContext().getBean(SystemMessageProcessor.class);
             default -> null;
         };
     }

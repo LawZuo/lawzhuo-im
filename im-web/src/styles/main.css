@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand-rgb: 47 107 255;
+  --canvas-rgb: 243 246 251;
+  --panel-rgb: 255 255 255;
+  --ink-rgb: 24 33 52;
+  --muted-rgb: 113 126 149;
+  --line-rgb: 226 232 242;
+  --soft-rgb: 246 249 253;
+  --bubble-in-rgb: 255 255 255;
+  --font-scale: 1;
+  color-scheme: light;
+}
+
+html.dark {
+  --canvas-rgb: 14 19 30;
+  --panel-rgb: 24 31 46;
+  --ink-rgb: 230 236 247;
+  --muted-rgb: 146 158 180;
+  --line-rgb: 45 56 75;
+  --soft-rgb: 31 40 58;
+  --bubble-in-rgb: 36 46 65;
+  color-scheme: dark;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: rgb(var(--canvas-rgb));
+  color: rgb(var(--ink-rgb));
+  font-family: Inter, 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: calc(15px * var(--font-scale));
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--muted-rgb) / 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.n-scrollbar-content {
+  min-width: 100%;
+}
+
+.message-bubble-in {
+  background: rgb(var(--bubble-in-rgb));
+}
+
+.message-bubble-out {
+  background: rgb(var(--brand-rgb));
+  color: #fff;
+}
+
+.typing-dot {
+  animation: typing 1.2s infinite ease-in-out;
+}
+
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes typing {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}

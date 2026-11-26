@@ -1,5 +1,6 @@
 package law.implatform.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
 import law.implatform.entity.User;
@@ -40,7 +41,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public User findUserByUserName(String username) {
-        return userMapper.selectUserByUsername(username);
+        LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(User::getUserName, username);
+        return userMapper.selectOne(queryWrapper);
     }
 
     @Override

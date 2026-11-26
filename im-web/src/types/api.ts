@@ -1,0 +1,116 @@
+export interface R<T> {
+  code: number
+  message: string
+  data: T
+  timestamp: number
+}
+
+export interface LoginDTO {
+  terminal: number
+  username: string
+  password: string
+}
+
+export interface LoginVO {
+  accessToken: string
+  accessTokenExpiresIn: number
+  refreshToken: string
+  refreshTokenExpiresIn: number
+}
+
+export interface RegisterDTO {
+  nickName: string
+  username: string
+  password: string
+}
+
+export interface UserVO {
+  /** 用户 ID（字符串，避免雪花 ID 精度丢失） */
+  userId: string
+  userName: string
+  nickName: string
+  sex?: number
+  type?: number
+  signature?: string
+  headImage?: string
+  headImageThumb?: string
+  online?: boolean
+  isBanned?: boolean
+  reason?: string
+}
+
+export interface FriendVO {
+  id: string
+  nickName: string
+  headImage?: string
+  isDnd?: boolean
+  isTop?: boolean
+  deleted?: boolean
+  version?: number
+}
+
+export interface FriendRequestVO {
+  id: string
+  fromUserId: string
+  toUserId: string
+  message?: string
+  status: number
+  applyTime?: number | string
+  handleTime?: number | string
+  version?: number
+}
+
+export interface PrivateMessageDTO {
+  localId: string
+  recvId: string
+  content: string
+  type: number
+}
+
+export interface PrivateMessageVO {
+  id?: string
+  localId?: string
+  seqNo?: string
+  sendId: string
+  recvId?: string
+  content: string
+  type: number
+  status?: number
+  sendTime: number
+  deleted?: boolean
+}
+
+export interface GroupNewDTO {
+  userIds: string[]
+}
+
+export interface GroupVO {
+  id: string
+  name: string
+  ownerId?: string
+  headImage?: string
+  headImageThumb?: string
+  notice?: string
+  showGroupName?: string
+  showNickName?: string
+  isDnd?: boolean
+  isTop?: boolean
+  version?: number
+}
+
+export interface GroupMessageVO {
+  id?: string
+  localId?: string
+  seqNo?: string
+  groupId?: string
+  sendId?: string
+  sendNickName?: string
+  content?: string
+  type?: number
+  sendTime?: number
+}
+
+export interface IMSendInfo<T = unknown> {
+  cmd: number
+  data: T
+}

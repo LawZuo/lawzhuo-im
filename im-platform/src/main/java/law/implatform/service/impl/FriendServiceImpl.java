@@ -70,10 +70,37 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
     public void sendOnlineStatus(Long userId, Integer terminal) {
         // TODO 推送在线状态给所有好友
         log.info("【im-platform】Friend, 收到用户状态: userId: {}, 终端: {}", userId, terminal);
+        List<Long> friendIds = loadAllFriendIds(userId);
+        UserOnlineVO vo = new UserOnlineVO();
+        vo.setUserId(userId);
+        vo.setTerminal(terminal);
+        vo.setOnline(imClient.isOnline(userId, IMTerminalType.fromCode(terminal)));
+
+        // 广播给所有好友
+        PrivateMessageVO msgInfo = new PrivateMessageVO();
+        msgInfo.setSendId(userId);
+        msgInfo.setType(MessageType.FRIEND_ONLINE.code());
+        msgInfo.setContent(JSON.toJSONString(vo));
+        IMBatchPrivateMessage<PrivateMessageVO> sendMessage = new IMBatchPrivateMessage<>();
+        sendMessage.setSender(new IMUserInfo(userId, IMTerminalType.UNKNOW.code()));
+        sendMessage.setRecvIds(friendIds);
+        sendMessage.setData(msgInfo);
+        sendMessage.setSendResult(false);
+        sendMessage.setSendToSelf(false);
+        imClient.sendBatchPrivateMessage((sendMessage));
+    }
+
+    private List<Long> loadAllFriendIds(Long userId) {
+        LambdaQueryWrapper<Friend> wrapper = Wrappers.lambdaQuery();
+        wrapper.eq(Friend::getUserId, userId);
+        wrapper.eq(Friend::getDeleted, false);
+        wrapper.select(Friend::getFriendId);
+        List<Friend> friends = this.list(wrapper);
+        return friends.stream().map(Friend::getFriendId).collect(Collectors.toList());
     }
 
     @Override
-    @Cacheable(cacheNames = "im:cache:friend", key =  "#userId1+':'+#userId2")
+    // @Cacheable(cacheNames = "im:cache:friend", key =  "#userId1+':'+#userId2")
     public Boolean isFriend(Long userId1, Long userId2) {
         // 是否是好友
         LambdaQueryWrapper<Friend> wrapper = new LambdaQueryWrapper();

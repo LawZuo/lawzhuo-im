@@ -43,9 +43,9 @@ public class User {
     private String headImageThumb;
 
     /**
-     * 密码(明文)
+     * 密码(BCrypt 加密后)
      */
-    @TableField(select = false)
+    @TableField("password")
     private String password;
 
     /**

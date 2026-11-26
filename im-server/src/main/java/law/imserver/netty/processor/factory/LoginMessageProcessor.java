@@ -56,7 +56,13 @@ public class LoginMessageProcessor extends AbstractMessageProcessor<IMLoginInfo>
 
         Long userId = session.getUserId();
         Integer terminal = session.getTerminal();
-        // TODO 封禁/注销等账号拒绝建立长连接
+        // 封禁/注销等账号拒绝建立长连接
+        if (Boolean.TRUE.equals(redisMQTemplate.hasKey(StrUtil.join(":", IMRedisKey.IM_USER_DENIED, userId)))) {
+            ctx.channel().close();
+            log.warn("用户不可用，拒绝连接,userId:{}", userId);
+            return;
+        }
+
         log.info("【im-server】用户登录，userId:{}, terminal:{}", userId, terminal);
 
         // 检查是否有其他设备在线

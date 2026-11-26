@@ -1,6 +1,7 @@
 package law.implatform.entity;
 
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -23,6 +24,7 @@ public class GroupMember {
     /**
      * 群id
      */
+    @TableField("group_id")
     private Long groupId;
 
     /**

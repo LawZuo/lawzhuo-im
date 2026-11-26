@@ -54,7 +54,7 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         log.error(cause.getMessage());
         //关闭上下文
-        //ctx.close();
+        ctx.close();
     }
 
     /**

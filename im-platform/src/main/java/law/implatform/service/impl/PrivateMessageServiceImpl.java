@@ -56,6 +56,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         // 2. 检查好友信息
         UserSession session = SecurityUtils.getSession();
         Boolean isFriends = friendService.isFriend(session.getUserId(), dto.getRecvId());
+        log.info("userId:{}, recvId:{}", session.getUserId(), dto.getRecvId());
         if (Boolean.FALSE.equals(isFriends)) {
             throw new GlobalException("您已不是对方好友，无法发送消息");
         }

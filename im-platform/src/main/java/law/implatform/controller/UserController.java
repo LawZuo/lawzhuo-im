@@ -12,6 +12,7 @@ import law.implatform.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -43,6 +44,7 @@ public class UserController {
     public R<UserVO> self() {
         // 路径里没有 {username}，当前用户直接取自 token
         UserVO vo = userService.findUserById(SecurityUtils.getUserId());
+        vo.setUserId(vo.getId().toString());
         return R.success(vo);
     }
 
@@ -60,20 +62,23 @@ public class UserController {
      */
     @GetMapping("/find/{id}")
     public R<UserVO> findById(@NotNull @PathVariable("id") Long id) {
-        return R.success(userService.findUserById(id));
+        UserVO userVO = userService.findUserById(id);
+        userVO.setUserId(userVO.getId().toString());
+        return R.success();
     }
 
     /**
      * 根据userName查找用户
      */
     @GetMapping("/find/username/{username}")
-    public R<UserVO> findById(@NotNull @PathVariable("username") String username) {
+    public R<UserVO> findByName(@NotNull @PathVariable("username") String username) {
         User user = userService.findUserByUserName(username);
         if (user == null) {
             return R.fail("用户不存在");
         }
         UserVO vo = new UserVO();
         BeanUtils.copyProperties(user, vo);
+        vo.setUserId(user.getId().toString());
         return R.success(vo);
     }
 
@@ -91,6 +96,10 @@ public class UserController {
      */
     @GetMapping("/search")
     public R<List<UserVO>> search(@RequestParam String name) {
+        List<UserVO> search = userService.search(name);
+
+        search.forEach(vo -> vo.setUserId(vo.getId().toString()));
+
         return R.success(userService.search(name));
     }
 }

@@ -70,6 +70,19 @@
             <groupId>org.redisson</groupId>
             <artifactId>redisson-spring-boot-starter</artifactId>
             <version>${redisson.version}</version>
+            <exclusions>
+                <!--
+                  Redisson starter 3.21.3 会传递引入 spring-boot-starter-actuator，
+                  而 Actuator 的健康检查 BPP 会在容器早期拉取 HealthIndicator，
+                  连带把 Redis/Flyway 相关 bean 提前实例化，导致大量
+                  BeanPostProcessorChecker "not eligible for auto-proxying" 警告。
+                  项目未使用 Actuator，直接在源头排除。
+                -->
+                <exclusion>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-actuator</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 <!--        <dependency>-->
 <!--            <groupId>org.springframework.security</groupId>-->

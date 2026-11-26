@@ -35,6 +35,10 @@ build/
 ### VS Code ###
 .vscode/
 
+### Node / im-web ###
+node_modules/
+im-web/dist/
+
 ### Mac OS ###
 .DS_Store
 

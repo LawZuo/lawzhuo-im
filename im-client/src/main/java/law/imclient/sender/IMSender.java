@@ -211,7 +211,8 @@ public class IMSender {
      * 发送系统消息
      */
     public <T> void sendSystemMessage(IMSystemMessage<T> message) {
-        // 根据群聊每个成员所连的IM-server，进行分组
+        log.info("收到系統消息: {}", message.toString());
+        // 根据每个成员所连的IM-server，进行分组
         Map<String, IMUserInfo> sendMap = new LinkedHashMap<>();
         // 遍历所有终端设备
         for (Integer terminal : message.getRecvTerminals()) {

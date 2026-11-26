@@ -3,7 +3,9 @@ package law.implatform.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
+import law.imcommon.model.FriendRequestMessage;
 import law.imcommon.model.IMPrivateMessage;
+import law.imcommon.model.IMSystemMessage;
 import law.imcommon.model.IMUserInfo;
 import law.imcommon.model.UserSession;
 import law.imcommon.model.vo.PrivateMessageVO;
@@ -105,31 +107,29 @@ public class FriendRequestServiceImpl extends ServiceImpl<FriendRequestMapper, F
         vo.setApplyTime(new Date());
         this.save(vo);
 
-        // 发送通知
-        sendRequestMessage(session, toUserId);
-
+        // 发送系统消息
+        sendRequestMessage(vo);
     }
 
     // 发起消息通知
-    void sendRequestMessage(UserSession session, Long toUserId) {
+    void sendRequestMessage(FriendRequest requestMessage) {
+        // 使用 im-common 中的消息体：im-server 只依赖 im-common，
+        // 若直接传 im-platform 的 FriendRequest 实体，队列反序列化会因找不到 @class 而失败。
+        FriendRequestMessage payload = new FriendRequestMessage();
+        payload.setId(String.valueOf(requestMessage.getId()));
+        payload.setFromUserId(String.valueOf(requestMessage.getFromUserId()));
+        payload.setToUserId(String.valueOf(requestMessage.getToUserId()));
+        payload.setMessage(requestMessage.getMessage());
+        payload.setStatus(requestMessage.getStatus());
+        payload.setApplyTime(requestMessage.getApplyTime() == null ? null : requestMessage.getApplyTime().getTime());
+        payload.setHandleTime(requestMessage.getHandleTime() == null ? null : requestMessage.getHandleTime().getTime());
+        payload.setVersion(requestMessage.getVersion());
 
-        PrivateMessage message = new PrivateMessage();
-        message.setSendId(session.getUserId());
-        message.setRecvId(toUserId);
-        message.setConvKey(ConvUtil.buildConvKey(message.getSendId(), message.getRecvId()));
-        message.setContent("收到好友请求");
-        message.setSendTime(new Date());
-        message.setStatus(MessageStatus.PENDING.code());
-        message.setType(MessageType.FRIEND_APPLY.code());
-        privateMessageService.saveMessage(message);
-        // 推送给对方
-        PrivateMessageVO messageInfo = new PrivateMessageVO();
-        BeanUtils.copyProperties(message, messageInfo);
-        IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
-        sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
-        sendMessage.setRecvId(toUserId);
-        sendMessage.setSendToSelf(false);
-        sendMessage.setData(messageInfo);
-        imClient.sendPrivateMessage(sendMessage);
+        IMSystemMessage<FriendRequestMessage> systemMessage = new IMSystemMessage<>();
+        LinkedList<Long> recvIds = new LinkedList<>();
+        recvIds.add(requestMessage.getToUserId());
+        systemMessage.setRecvIds(recvIds);
+        systemMessage.setData(payload);
+        imClient.sendSystemMessage(systemMessage);
     }
 }

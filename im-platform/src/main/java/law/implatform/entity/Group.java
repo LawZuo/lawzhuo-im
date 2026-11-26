@@ -57,7 +57,7 @@ public class Group {
     private Date createdTime;
 
     /**
-     * 是否已删除
+     * 是否已解散
      */
     private Boolean dissolve;
 

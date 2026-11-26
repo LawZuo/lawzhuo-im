@@ -12,6 +12,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * 群聊控制层
+ */
+
 @RestController
 @RequestMapping("/group")
 @RequiredArgsConstructor
@@ -45,6 +49,13 @@ public class GroupController {
             @PathVariable Long groupId
     ) {
         groupService.deleteGroup(groupId);
+        return R.success();
+    }
+
+    // 退出群聊
+    @RepeatSubmit
+    @DeleteMapping("/quit/{groupId}")
+    public R<Void> quitGroup(@NotNull(message = "群聊id不能为空") @PathVariable Long groupId) {
         return R.success();
     }
 

@@ -2,6 +2,7 @@ package law.imclient;
 
 import law.imclient.sender.IMSender;
 import law.imcommon.enums.IMTerminalType;
+import law.imcommon.model.IMBatchPrivateMessage;
 import law.imcommon.model.IMGroupMessage;
 import law.imcommon.model.IMPrivateMessage;
 import law.imcommon.model.IMSystemMessage;
@@ -37,7 +38,6 @@ public class IMClient {
 
     /**
      * 判断多个用户是否在线
-     *
      * @param userIds 用户id列表
      * @return 在线的用户终端
      */
@@ -65,7 +65,6 @@ public class IMClient {
 
     /**
      * 发送系统消息（发送结果通过MessageListener接收）
-     *
      * @param message 私有消息
      */
     public<T> void sendSystemMessage(IMSystemMessage<T> message){
@@ -74,10 +73,17 @@ public class IMClient {
 
     /**
      * 发送群聊消息（发送结果通过MessageListener接收）
-     *
      * @param message 群聊消息
      */
     public<T> void sendGroupMessage(IMGroupMessage<T> message){
         imSender.sendGroupMessage(message);
+    }
+
+    /**
+     * 批量发送私聊消息（发送结果通过MessageListener接收）
+     * @param message 私有消息
+     */
+    public<T> void sendBatchPrivateMessage(IMBatchPrivateMessage<T> message){
+        imSender.sendBatchPrivateMessage(message);
     }
 }

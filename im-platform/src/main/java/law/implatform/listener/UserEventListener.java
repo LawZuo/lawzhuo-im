@@ -24,7 +24,7 @@ public class UserEventListener implements EventListener {
 
     @Override
     public void process(List<IMUserEvent> events) {
-        // TODO 向好友推送在线状态
+        // 向好友推送在线状态
         for (IMUserEvent event : events) {
             if (event.getEventType().equals(IMEventType.ONLINE.code())) {
                 // 向好友推送在线状态
