@@ -138,9 +138,6 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
             throw new GlobalException("不允许添加自己为好友");
         }
 
-        // 发起好友请求
-
-
         // 互相绑定好友关系
         FriendServiceImpl proxy = (FriendServiceImpl) AopContext.currentProxy();
         proxy.bindFriend(userId, friendId);
@@ -273,12 +270,13 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
     }
 
     void sendAddTipMessage(Long userId, Long friendId) {
+
         log.info("【im-platform】【FriendService】【添加好友-02】添加好友成功，开始缓存打招呼消息");
-        // 推送添加好友消息
-        UserSession session = SecurityUtils.getSession();
+        // 建立好友链接
+        UserSession session = SecurityUtils.getSession(); // 注意：现在是接收方
         log.info("从缓存中获取用户信息, session: {}, {}", session.getUserId(), session.getUserName());
         PrivateMessage message = new PrivateMessage();
-        message.setSendId(session.getUserId());
+        message.setSendId(userId);
         message.setRecvId(friendId);
         message.setConvKey(ConvUtil.buildConvKey(message.getSendId(), message.getRecvId()));
         message.setContent("你们已成为好友，现在可以开始聊天了");
@@ -287,7 +285,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         message.setType(MessageType.TIP_TEXT.code());
         privateMessageService.saveMessage(message);
         log.info("【im-platform】【FriendService】【添加好友-03】缓存消息成功，开始推送添加好友消息");
-        // 推给对方
+
         PrivateMessageVO messageInfo = new PrivateMessageVO();
         BeanUtils.copyProperties(message, messageInfo);
         IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
@@ -295,6 +293,8 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setRecvId(friendId);
         sendMessage.setSendToSelf(false);
         sendMessage.setData(messageInfo);
+
+        // 推给对方
         imClient.sendPrivateMessage(sendMessage);
         // 推给自己
         sendMessage.setRecvId(session.getUserId());

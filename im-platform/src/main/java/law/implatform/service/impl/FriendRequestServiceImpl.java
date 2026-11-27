@@ -1,6 +1,7 @@
 package law.implatform.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
 import law.implatform.model.vo.FriendRequestVO;
@@ -55,17 +56,18 @@ public class FriendRequestServiceImpl extends ServiceImpl<FriendRequestMapper, F
             // 通过
             log.info("用户同意好友申请，formUserId:{}, toUserId:{}", dto.getFromUserId(), toUserId);
             friendService.addFriend(dto.getFromUserId(), toUserId);
+
         } else if (dto.getStatus() == 2) {
             // 拒绝 不进行任何操作
             log.info("用户取消好友申请，formUserId:{}, toUserId:{}", dto.getFromUserId(), toUserId);
         }
 
         // 删除请求
-        LambdaQueryWrapper<FriendRequest> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(FriendRequest::getFromUserId, dto.getFromUserId());
-        queryWrapper.eq(FriendRequest::getToUserId, toUserId);
-        boolean flag = this.remove(queryWrapper);
-        log.info("删除好友请求是否成功:{}", flag);
+        LambdaUpdateWrapper<FriendRequest> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(FriendRequest::getFromUserId, dto.getFromUserId());
+        wrapper.eq(FriendRequest::getToUserId, toUserId);
+        wrapper.set(FriendRequest::getStatus, dto.getStatus());
+        this.update(wrapper);
     }
 
 
