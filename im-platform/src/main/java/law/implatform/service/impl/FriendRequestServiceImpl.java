@@ -37,7 +37,12 @@ public class FriendRequestServiceImpl extends ServiceImpl<FriendRequestMapper, F
         UserSession session = SecurityUtils.getSession();
         Long userId = session.getUserId(); // 用户id
         LambdaQueryWrapper<FriendRequest> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(FriendRequest::getFromUserId, userId);
+        // 同时返回「我发出的」和「收到的」申请，前端进入列表时可据此拿到最新数据
+        queryWrapper.and(wrapper -> wrapper
+                .eq(FriendRequest::getFromUserId, userId)
+                .or()
+                .eq(FriendRequest::getToUserId, userId));
+        queryWrapper.orderByDesc(FriendRequest::getApplyTime);
         return this.list(queryWrapper);
     }
 

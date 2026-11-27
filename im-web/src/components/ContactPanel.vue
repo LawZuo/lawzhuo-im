@@ -4,7 +4,8 @@ import { NButton, NEmpty, NInput, NModal, NScrollbar, useMessage } from 'naive-u
 import { api } from '@/api'
 import { useAppStore } from '@/stores/app'
 import UserAvatar from './UserAvatar.vue'
-import type { UserVO } from '@/types/api'
+import type { FriendRequestVO, UserVO } from '@/types/api'
+import { formatListTime } from '@/utils/time'
 
 const store = useAppStore()
 const message = useMessage()
@@ -18,6 +19,35 @@ const submitting = ref(false)
 let timer: ReturnType<typeof setTimeout> | null = null
 
 const friends = computed(() => store.friends)
+const pendingRequests = computed(() => store.pendingIncomingRequests)
+const activeRequest = ref<FriendRequestVO | null>(null)
+const handlingRequest = ref(false)
+
+const requestModalVisible = computed({
+  get: () => activeRequest.value !== null,
+  set: (value: boolean) => {
+    if (!value) activeRequest.value = null
+  }
+})
+
+function applicantName(fromUserId: string): string {
+  return store.userInfo(fromUserId)?.nickName || store.friendName(fromUserId)
+}
+
+async function handleRequest(status: 1 | 2) {
+  const request = activeRequest.value
+  if (!request) return
+  handlingRequest.value = true
+  try {
+    await store.handleFriendRequest(String(request.fromUserId), status)
+    message.success(status === 1 ? '已同意好友申请' : '已拒绝好友申请')
+    activeRequest.value = null
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '操作失败')
+  } finally {
+    handlingRequest.value = false
+  }
+}
 
 const addModalVisible = computed({
   get: () => addTarget.value !== null,
@@ -182,6 +212,31 @@ async function addFriend() {
       </template>
 
       <div v-else class="px-2 pb-4">
+        <template v-if="pendingRequests.length">
+          <p class="flex items-center gap-1.5 px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+            好友申请
+            <span class="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+              {{ pendingRequests.length }}
+            </span>
+          </p>
+          <button
+            v-for="request in pendingRequests"
+            :key="request.id"
+            class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-soft"
+            @click="activeRequest = request"
+          >
+            <UserAvatar :name="applicantName(request.fromUserId)" :id="request.fromUserId" :size="36" />
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-[13px] font-medium">{{ applicantName(request.fromUserId) }}</div>
+              <p class="m-0 mt-0.5 truncate text-[11px] text-muted">
+                {{ request.message || '申请添加你为好友' }}
+              </p>
+            </div>
+            <span class="i-lucide-chevron-right shrink-0 text-muted" />
+          </button>
+          <div class="my-2 border-t border-line" />
+        </template>
+
         <p class="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
           我的好友
         </p>
@@ -203,6 +258,34 @@ async function addFriend() {
         </button>
       </div>
     </n-scrollbar>
+
+    <n-modal v-model:show="requestModalVisible" preset="card" class="w-[400px]">
+      <template #header>
+        <span>好友申请</span>
+      </template>
+      <div v-if="activeRequest" class="space-y-4">
+        <div class="flex items-center gap-3 rounded-xl bg-soft px-3 py-3">
+          <UserAvatar
+            :name="applicantName(activeRequest.fromUserId)"
+            :id="activeRequest.fromUserId"
+            :size="40"
+          />
+          <div class="min-w-0">
+            <p class="m-0 truncate text-sm font-medium">{{ applicantName(activeRequest.fromUserId) }}</p>
+            <p class="m-0 mt-0.5 truncate text-[11px] text-muted">
+              申请添加你为好友 · {{ formatListTime(Number(activeRequest.applyTime) || 0) }}
+            </p>
+          </div>
+        </div>
+        <p v-if="activeRequest.message" class="m-0 rounded-xl border border-line px-3 py-2.5 text-xs leading-6 text-muted">
+          {{ activeRequest.message }}
+        </p>
+        <div class="flex justify-end gap-2">
+          <n-button size="small" :loading="handlingRequest" @click="handleRequest(2)">拒绝</n-button>
+          <n-button size="small" type="primary" :loading="handlingRequest" @click="handleRequest(1)">同意</n-button>
+        </div>
+      </div>
+    </n-modal>
 
     <n-modal v-model:show="addModalVisible" preset="card" class="w-[400px]">
       <template #header>

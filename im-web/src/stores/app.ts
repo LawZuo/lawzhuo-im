@@ -85,6 +85,8 @@ export const useAppStore = defineStore('app', () => {
   const friends = ref<FriendVO[]>([])
   const groups = ref<GroupVO[]>([])
   const requests = ref<FriendRequestVO[]>([])
+  // 收到的好友申请：后端 requestList 只返回「我发出的」，收到的只能靠 WS cmd=5 推送维护
+  const incomingRequests = ref<FriendRequestVO[]>([])
   const conversations = ref<Conversation[]>([])
   const messages = ref<Record<string, ChatMessage[]>>({})
   const onlineIds = ref<string[]>([])
@@ -103,6 +105,12 @@ export const useAppStore = defineStore('app', () => {
   const activeMessages = computed(() => messages.value[activeId.value] || [])
   const totalUnread = computed(() =>
     conversations.value.reduce((sum, conversation) => sum + conversation.unread, 0)
+  )
+  // 待处理的好友申请（收到的、status=0），用于通讯录标记点与列表展示
+  const pendingIncomingRequests = computed(() =>
+    incomingRequests.value
+      .filter((request) => String(request.toUserId) === String(currentUser.value?.id) && request.status === 0)
+      .sort((a, b) => Number(b.applyTime || 0) - Number(a.applyTime || 0))
   )
 
   function friendName(id: string): string {
@@ -298,6 +306,46 @@ export const useAppStore = defineStore('app', () => {
     )
   }
 
+  /**
+   * 识别 cmd=5 系统消息中 code=10 的好友申请，保存到本地收到的申请列表。
+   * 返回 true 表示已作为好友申请处理，调用方不再走通用系统消息兜底。
+   */
+  function handleIncomingFriendRequest(data: unknown): boolean {
+    const payload = data && typeof data === 'object' ? data as Record<string, unknown> : null
+    if (!payload || Number(payload.code) !== 10) return false
+
+    const fromUserId = payload.fromUserId == null ? '' : String(payload.fromUserId)
+    const toUserId = payload.toUserId == null ? '' : String(payload.toUserId)
+    if (!fromUserId || !toUserId) return false
+    // 只认发给当前用户的申请，避免误收广播帧
+    if (!currentUser.value || toUserId !== String(currentUser.value.id)) return false
+
+    const rawId = payload.id == null ? '' : String(payload.id)
+    const request: FriendRequestVO = {
+      id: rawId && rawId !== 'null' ? rawId : `req-${fromUserId}`,
+      code: 10,
+      fromUserId,
+      toUserId,
+      message: payload.message == null ? undefined : String(payload.message),
+      status: Number(payload.status ?? 0),
+      applyTime: Number(payload.applyTime) || Date.now(),
+      handleTime: payload.handleTime == null ? undefined : Number(payload.handleTime),
+      version: payload.version == null ? undefined : Number(payload.version)
+    }
+
+    const index = incomingRequests.value.findIndex((item) => String(item.fromUserId) === fromUserId)
+    if (index >= 0) incomingRequests.value.splice(index, 1, request)
+    else incomingRequests.value.unshift(request)
+
+    // 申请人通常不在好友/用户卡片里，异步拉取资料用于展示真实头像与昵称
+    if (!userCards.value[fromUserId] && !useMock) {
+      void api.user.find(fromUserId)
+        .then((user) => user && rememberUsers([user]))
+        .catch(() => undefined)
+    }
+    return true
+  }
+
   function handleForceLogout(data: ForceLogoutData) {
     const reasons: Record<number, string> = {
       1: '你的账号已在其他设备登录，当前连接已断开',
@@ -341,6 +389,8 @@ export const useAppStore = defineStore('app', () => {
           upsertMessage(fromVo(data as unknown as PrivateMessageVO, groupId), true)
         },
         onSystemMessage: (data) => {
+          // code=10 好友申请：更新通讯录申请列表，不写入当前会话
+          if (handleIncomingFriendRequest(data)) return
           if (!activeId.value) return
           const content = typeof data === 'object' && data !== null
             ? (data as Record<string, unknown>).content
@@ -391,6 +441,7 @@ export const useAppStore = defineStore('app', () => {
     friends.value = []
     groups.value = []
     requests.value = []
+    incomingRequests.value = []
     conversations.value = []
     messages.value = {}
     onlineIds.value = []
@@ -489,6 +540,9 @@ export const useAppStore = defineStore('app', () => {
 
   async function handleFriendRequest(fromUserId: string, status: 1 | 2) {
     await api.friend.requestHandle(fromUserId, status)
+    incomingRequests.value = incomingRequests.value.filter(
+      (request) => String(request.fromUserId) !== String(fromUserId)
+    )
     await Promise.all([refreshRequests(), refreshFriends()])
   }
 
@@ -516,6 +570,8 @@ export const useAppStore = defineStore('app', () => {
     friends,
     groups,
     requests,
+    incomingRequests,
+    pendingIncomingRequests,
     conversations,
     messages,
     onlineIds,

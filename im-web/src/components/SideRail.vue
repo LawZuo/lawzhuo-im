@@ -10,7 +10,6 @@ const items: Array<{ key: AppTab; icon: string; label: string }> = [
   { key: 'chats', icon: 'i-lucide-message-circle', label: '消息' },
   { key: 'contacts', icon: 'i-lucide-contact-round', label: '通讯录' },
   { key: 'groups', icon: 'i-lucide-users-round', label: '群聊' },
-  { key: 'requests', icon: 'i-lucide-user-plus', label: '好友申请' },
   { key: 'settings', icon: 'i-lucide-settings-2', label: '设置' }
 ]
 </script>
@@ -36,6 +35,12 @@ const items: Array<{ key: AppTab; icon: string; label: string }> = [
               v-if="item.key === 'chats' && store.totalUnread > 0"
               class="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-panel"
             />
+            <span
+              v-if="item.key === 'contacts' && store.pendingIncomingRequests.length > 0"
+              class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-panel"
+            >
+              {{ store.pendingIncomingRequests.length > 99 ? '99+' : store.pendingIncomingRequests.length }}
+            </span>
             <span
               v-if="store.activeTab === item.key"
               class="absolute -left-3 h-5 w-1 rounded-r-full bg-brand"

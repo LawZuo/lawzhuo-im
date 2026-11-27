@@ -27,7 +27,7 @@ export interface ChatMessage {
   localId?: string
 }
 
-export type AppTab = 'chats' | 'contacts' | 'groups' | 'requests' | 'settings'
+export type AppTab = 'chats' | 'contacts' | 'groups' | 'settings'
 
 export interface ThemePreset {
   name: string

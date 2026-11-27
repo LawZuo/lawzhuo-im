@@ -6,7 +6,6 @@ import ChatPanel from '@/components/ChatPanel.vue'
 import ContactPanel from '@/components/ContactPanel.vue'
 import ConversationList from '@/components/ConversationList.vue'
 import GroupPanel from '@/components/GroupPanel.vue'
-import RequestPanel from '@/components/RequestPanel.vue'
 import SettingsPanel from '@/components/SettingsPanel.vue'
 import SideRail from '@/components/SideRail.vue'
 import { useAppStore } from '@/stores/app'
@@ -47,7 +46,6 @@ function goLogin() {
         <ConversationList v-if="store.activeTab === 'chats' || store.activeTab === 'settings'" />
         <ContactPanel v-else-if="store.activeTab === 'contacts'" />
         <GroupPanel v-else-if="store.activeTab === 'groups'" />
-        <RequestPanel v-else-if="store.activeTab === 'requests'" />
       </aside>
 
       <SettingsPanel v-if="store.activeTab === 'settings'" />

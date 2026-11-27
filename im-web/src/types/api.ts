@@ -50,6 +50,8 @@ export interface FriendVO {
 }
 
 export interface FriendRequestVO {
+  /** 系统消息事件码：10=好友申请（后端 SystemType.FRIEND_REQUEST） */
+  code?: number
   id: string
   fromUserId: string
   toUserId: string

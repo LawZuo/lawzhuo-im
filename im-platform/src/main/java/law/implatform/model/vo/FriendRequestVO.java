@@ -1,5 +1,6 @@
 package law.implatform.model.vo;
 
+import law.implatform.enums.SystemType;
 import lombok.Data;
 
 /**
@@ -7,6 +8,9 @@ import lombok.Data;
  */
 @Data
 public class FriendRequestVO {
+
+    /** 事件标识 - 用于识别ws系统事件 SystemType  */
+    private Integer code = SystemType.FRIEND_REQUEST.code();
 
     /** 申请记录 id */
     private String id;
@@ -27,8 +31,8 @@ public class FriendRequestVO {
     private Long applyTime;
 
     /** 处理时间（毫秒时间戳） */
-    private Long handleTime;
+     private Long handleTime;
 
     /** 版本号 */
-    private Long version;
+     private Long version;
 }
