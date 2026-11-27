@@ -3,17 +3,11 @@ package law.implatform.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
-import law.imcommon.model.FriendRequestMessage;
-import law.imcommon.model.IMPrivateMessage;
+import law.implatform.model.vo.FriendRequestVO;
 import law.imcommon.model.IMSystemMessage;
-import law.imcommon.model.IMUserInfo;
 import law.imcommon.model.UserSession;
-import law.imcommon.model.vo.PrivateMessageVO;
 import law.implatform.entity.FriendRequest;
-import law.implatform.entity.PrivateMessage;
 import law.implatform.enums.FriendRequestStatus;
-import law.implatform.enums.MessageStatus;
-import law.implatform.enums.MessageType;
 import law.implatform.exception.GlobalException;
 import law.implatform.mapper.FriendRequestMapper;
 import law.implatform.model.dto.FriendRequestAddBTO;
@@ -21,11 +15,9 @@ import law.implatform.model.dto.FriendRequestHandleBTO;
 import law.implatform.service.FriendRequestService;
 import law.implatform.service.FriendService;
 import law.implatform.service.PrivateMessageService;
-import law.implatform.util.ConvUtil;
 import law.implatform.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -115,7 +107,7 @@ public class FriendRequestServiceImpl extends ServiceImpl<FriendRequestMapper, F
     void sendRequestMessage(FriendRequest requestMessage) {
         // 使用 im-common 中的消息体：im-server 只依赖 im-common，
         // 若直接传 im-platform 的 FriendRequest 实体，队列反序列化会因找不到 @class 而失败。
-        FriendRequestMessage payload = new FriendRequestMessage();
+        FriendRequestVO payload = new FriendRequestVO();
         payload.setId(String.valueOf(requestMessage.getId()));
         payload.setFromUserId(String.valueOf(requestMessage.getFromUserId()));
         payload.setToUserId(String.valueOf(requestMessage.getToUserId()));
@@ -125,7 +117,7 @@ public class FriendRequestServiceImpl extends ServiceImpl<FriendRequestMapper, F
         payload.setHandleTime(requestMessage.getHandleTime() == null ? null : requestMessage.getHandleTime().getTime());
         payload.setVersion(requestMessage.getVersion());
 
-        IMSystemMessage<FriendRequestMessage> systemMessage = new IMSystemMessage<>();
+        IMSystemMessage<FriendRequestVO> systemMessage = new IMSystemMessage<>();
         LinkedList<Long> recvIds = new LinkedList<>();
         recvIds.add(requestMessage.getToUserId());
         systemMessage.setRecvIds(recvIds);

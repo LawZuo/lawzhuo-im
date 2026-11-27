@@ -9,7 +9,7 @@ import UserAvatar from './UserAvatar.vue'
 import type { ChatMessage } from '@/types/chat'
 
 interface GroupMember {
-  userId: string
+  id: string
   name: string
   userName?: string
   signature?: string
@@ -62,19 +62,19 @@ const members = computed<GroupMember[]>(() => {
   for (const item of store.activeMessages) {
     if (item.senderId && item.senderId !== 'system') ids.add(item.senderId)
   }
-  if (store.currentUser?.userId) ids.add(String(store.currentUser.userId))
+  if (store.currentUser?.id) ids.add(String(store.currentUser.id))
 
   return [...ids]
     .map((id) => {
       const info = store.userInfo(id)
       return {
-        userId: id,
+        id,
         name: store.friendName(id),
         userName: info?.userName,
         signature: info?.signature,
         online: store.isOnline(id),
         isOwner: String(groupInfo.value?.ownerId || '') === id,
-        isSelf: String(store.currentUser?.userId || '') === id
+        isSelf: String(store.currentUser?.id || '') === id
       }
     })
     .sort((a, b) => {
@@ -135,7 +135,7 @@ async function send() {
 }
 
 function startChatWith(member: GroupMember) {
-  store.openConversation(member.userId)
+  store.openConversation(member.id)
   selectedMember.value = null
   membersOpen.value = false
 }
@@ -298,18 +298,18 @@ function notReady(name: string) {
               <div class="px-2 py-2">
                 <button
                   v-for="member in members"
-                  :key="member.userId"
+                  :key="member.id"
                   class="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition hover:bg-soft"
                   @click="selectedMember = member"
                 >
-                  <UserAvatar :name="member.name" :id="member.userId" :online="member.online" :size="32" />
+                  <UserAvatar :name="member.name" :id="member.id" :online="member.online" :size="32" />
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5">
                       <span class="truncate text-xs font-medium">{{ member.name }}</span>
                       <span v-if="member.isOwner" class="shrink-0 rounded bg-brand/10 px-1 text-[10px] text-brand">群主</span>
                       <span v-else-if="member.isSelf" class="shrink-0 rounded bg-soft px-1 text-[10px] text-muted">我</span>
                     </div>
-                    <p class="m-0 truncate text-[10px] text-muted">{{ member.userName ? `@${member.userName}` : member.userId }}</p>
+                    <p class="m-0 truncate text-[10px] text-muted">{{ member.userName ? `@${member.userName}` : member.id }}</p>
                   </div>
                 </button>
               </div>
@@ -331,21 +331,21 @@ function notReady(name: string) {
         <div class="flex items-center gap-4">
           <UserAvatar
             :name="selectedMember.name"
-            :id="selectedMember.userId"
+            :id="selectedMember.id"
             :online="selectedMember.online"
             :size="56"
           />
           <div class="min-w-0">
             <h3 class="m-0 truncate text-base font-semibold">{{ selectedMember.name }}</h3>
             <p class="m-0 mt-1 text-xs text-muted">
-              {{ selectedMember.userName ? `@${selectedMember.userName}` : `ID ${selectedMember.userId}` }}
+              {{ selectedMember.userName ? `@${selectedMember.userName}` : `ID ${selectedMember.id}` }}
             </p>
           </div>
         </div>
         <div class="mt-5 space-y-2.5 rounded-xl bg-soft px-4 py-3 text-xs">
           <div class="flex justify-between gap-4">
             <span class="text-muted">用户 ID</span>
-            <span class="truncate font-medium">{{ selectedMember.userId }}</span>
+            <span class="truncate font-medium">{{ selectedMember.id }}</span>
           </div>
           <div class="flex justify-between gap-4">
             <span class="text-muted">昵称</span>

@@ -58,11 +58,11 @@ function reconnect() {
     <n-scrollbar class="min-h-0 flex-1">
       <div class="mx-auto max-w-[760px] space-y-5 p-6">
         <div class="flex items-center gap-4 rounded-2xl border border-line bg-panel p-5">
-          <UserAvatar :name="store.currentUser?.nickName || '我'" :id="store.currentUser?.userId" :size="56" rounded="full" />
+          <UserAvatar :name="store.currentUser?.nickName || '我'" :id="store.currentUser?.id" :size="56" rounded="full" />
           <div class="min-w-0 flex-1">
             <div class="text-base font-semibold">{{ store.currentUser?.nickName || '未登录' }}</div>
             <div class="mt-1 text-xs text-muted">
-              @{{ store.currentUser?.userName || '-' }} · ID {{ store.currentUser?.userId || '-' }}
+              @{{ store.currentUser?.userName || '-' }} · ID {{ store.currentUser?.id || '-' }}
             </div>
           </div>
           <n-button type="error" quaternary @click="store.logout()">退出登录</n-button>

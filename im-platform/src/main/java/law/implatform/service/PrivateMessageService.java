@@ -3,7 +3,7 @@ package law.implatform.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import law.implatform.entity.PrivateMessage;
 import law.implatform.model.dto.PrivateMessageDTO;
-import law.imcommon.model.vo.PrivateMessageVO;
+import law.implatform.model.vo.PrivateMessageVO;
 
 import java.util.List;
 

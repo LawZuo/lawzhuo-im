@@ -44,7 +44,7 @@ public class UserController {
     public R<UserVO> self() {
         // 路径里没有 {username}，当前用户直接取自 token
         UserVO vo = userService.findUserById(SecurityUtils.getUserId());
-        vo.setUserId(vo.getId().toString());
+        vo.setOnline(true);
         return R.success(vo);
     }
 
@@ -62,9 +62,7 @@ public class UserController {
      */
     @GetMapping("/find/{id}")
     public R<UserVO> findById(@NotNull @PathVariable("id") Long id) {
-        UserVO userVO = userService.findUserById(id);
-        userVO.setUserId(userVO.getId().toString());
-        return R.success();
+        return R.success(userService.findUserById(id));
     }
 
     /**
@@ -78,7 +76,6 @@ public class UserController {
         }
         UserVO vo = new UserVO();
         BeanUtils.copyProperties(user, vo);
-        vo.setUserId(user.getId().toString());
         return R.success(vo);
     }
 
@@ -96,10 +93,6 @@ public class UserController {
      */
     @GetMapping("/search")
     public R<List<UserVO>> search(@RequestParam String name) {
-        List<UserVO> search = userService.search(name);
-
-        search.forEach(vo -> vo.setUserId(vo.getId().toString()));
-
         return R.success(userService.search(name));
     }
 }

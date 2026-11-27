@@ -4,7 +4,7 @@ import jakarta.validation.Valid;
 import law.imcommon.util.R;
 import law.implatform.annotation.RepeatSubmit;
 import law.implatform.model.dto.PrivateMessageDTO;
-import law.imcommon.model.vo.PrivateMessageVO;
+import law.implatform.model.vo.PrivateMessageVO;
 import law.implatform.service.PrivateMessageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;

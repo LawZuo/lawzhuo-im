@@ -106,7 +106,7 @@ export const useAppStore = defineStore('app', () => {
   )
 
   function friendName(id: string): string {
-    if (currentUser.value?.userId === id) return currentUser.value.nickName
+    if (currentUser.value?.id === id) return currentUser.value.nickName
     return friends.value.find((friend) => friend.id === id)?.nickName
       || groups.value.find((group) => group.id === id)?.showGroupName
       || groups.value.find((group) => group.id === id)?.name
@@ -120,13 +120,13 @@ export const useAppStore = defineStore('app', () => {
   function rememberUsers(users: UserVO[]) {
     const cards = { ...userCards.value }
     for (const user of users) {
-      if (user?.userId) cards[String(user.userId)] = user
+      if (user?.id) cards[String(user.id)] = user
     }
     userCards.value = cards
   }
 
   function userInfo(id: string): UserVO | null {
-    if (currentUser.value && String(currentUser.value.userId) === id) return currentUser.value
+    if (currentUser.value && String(currentUser.value.id) === id) return currentUser.value
     return userCards.value[id] || null
   }
 
@@ -165,7 +165,7 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function fromVo(vo: PrivateMessageVO, conversationId: string): ChatMessage {
-    const outgoing = String(vo.sendId) === String(currentUser.value?.userId)
+    const outgoing = String(vo.sendId) === String(currentUser.value?.id)
     return {
       id: String(vo.id || vo.localId || nextLocalId()),
       localId: vo.localId,
@@ -250,7 +250,7 @@ export const useAppStore = defineStore('app', () => {
     }
 
     for (const vo of offline) {
-      const outgoing = String(vo.sendId) === String(user.userId)
+      const outgoing = String(vo.sendId) === String(user.id)
       const peerId = outgoing ? String(vo.recvId) : String(vo.sendId)
       if (!peerId) continue
       ensureConversation(peerId, 'private', friendName(peerId))
@@ -265,7 +265,7 @@ export const useAppStore = defineStore('app', () => {
 
   // ---------- WebSocket ----------
   function handlePrivateMessage(vo: PrivateMessageVO) {
-    const outgoing = String(vo.sendId) === String(currentUser.value?.userId)
+    const outgoing = String(vo.sendId) === String(currentUser.value?.id)
     const peerId = outgoing ? String(vo.recvId) : String(vo.sendId)
     if (!peerId) return
     ensureConversation(peerId, 'private', friendName(peerId))
@@ -436,7 +436,7 @@ export const useAppStore = defineStore('app', () => {
         id: nextLocalId(),
         localId: nextLocalId(),
         sendId: conversationId,
-        recvId: String(currentUser.value?.userId),
+        recvId: String(currentUser.value?.id),
         content,
         type: 0,
         status: 1,
@@ -454,7 +454,7 @@ export const useAppStore = defineStore('app', () => {
       id: localId,
       localId,
       conversationId: conversation.id,
-      senderId: String(currentUser.value?.userId || ''),
+      senderId: String(currentUser.value?.id || ''),
       senderName: currentUser.value?.nickName,
       content,
       type: 0,

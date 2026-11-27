@@ -13,9 +13,6 @@ public class UserVO {
     @NotNull(message = "用户id不能为空")
     private Long id;
 
-    // 转成字符串精度不会丢失，前端以这个为准
-    private String userId;
-
     /**
      * 用户名
      */

@@ -26,7 +26,7 @@ export interface RegisterDTO {
 
 export interface UserVO {
   /** 用户 ID（字符串，避免雪花 ID 精度丢失） */
-  userId: string
+  id: string
   userName: string
   nickName: string
   sex?: number

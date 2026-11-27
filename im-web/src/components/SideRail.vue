@@ -63,7 +63,7 @@ const items: Array<{ key: AppTab; icon: string; label: string }> = [
       <button class="mt-1" @click="store.activeTab = 'settings'">
         <UserAvatar
           :name="store.currentUser?.nickName || '我'"
-          :id="store.currentUser?.userId"
+          :id="store.currentUser?.id"
           :size="38"
           rounded="full"
         />

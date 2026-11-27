@@ -19,7 +19,7 @@ import law.implatform.enums.MessageType;
 import law.implatform.exception.GlobalException;
 import law.implatform.mapper.PrivateMessageMapper;
 import law.implatform.model.dto.PrivateMessageDTO;
-import law.imcommon.model.vo.PrivateMessageVO;
+import law.implatform.model.vo.PrivateMessageVO;
 import law.implatform.util.SecurityUtils;
 import law.implatform.service.FriendService;
 import law.implatform.service.PrivateMessageService;

@@ -27,7 +27,7 @@ const addModalVisible = computed({
 })
 
 function isPending(userId: string): boolean {
-  const selfId = String(store.currentUser?.userId || '')
+  const selfId = String(store.currentUser?.id || '')
   return store.requests.some(
     (request) => String(request.fromUserId) === selfId
       && String(request.toUserId) === userId
@@ -36,11 +36,11 @@ function isPending(userId: string): boolean {
 }
 
 function collect(list: UserVO[], target: UserVO[]) {
-  const exists = new Set(target.map((item) => String(item.userId)))
+  const exists = new Set(target.map((item) => String(item.id)))
   for (const user of list || []) {
-    if (!user?.userId) continue
-    const id = String(user.userId)
-    if (exists.has(id) || id === String(store.currentUser?.userId || '')) continue
+    if (!user?.id) continue
+    const id = String(user.id)
+    if (exists.has(id) || id === String(store.currentUser?.id || '')) continue
     exists.add(id)
     target.push(user)
   }
@@ -87,7 +87,7 @@ onUnmounted(() => {
 })
 
 function chatWith(user: UserVO) {
-  store.openConversation(String(user.userId))
+  store.openConversation(String(user.id))
 }
 
 async function addFriend() {
@@ -95,7 +95,7 @@ async function addFriend() {
   if (!target) return
   submitting.value = true
   try {
-    await store.sendFriendRequest(String(target.userId), greeting.value.trim() || undefined)
+    await store.sendFriendRequest(String(target.id), greeting.value.trim() || undefined)
     message.success('好友申请已发送')
     addTarget.value = null
   } catch (error) {
@@ -128,26 +128,26 @@ async function addFriend() {
           </p>
 
           <div v-if="results.length" class="space-y-2">
-            <div v-for="user in results" :key="user.userId" class="rounded-xl border border-line px-3 py-3">
+            <div v-for="user in results" :key="user.id" class="rounded-xl border border-line px-3 py-3">
               <div class="flex items-center gap-2.5">
                 <UserAvatar
                   :name="user.nickName"
-                  :id="user.userId"
-                  :online="store.isOnline(String(user.userId))"
+                  :id="user.id"
+                  :online="store.isOnline(String(user.id))"
                   :size="38"
                 />
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
                     <span class="truncate text-[13px] font-medium">{{ user.nickName }}</span>
-                    <span v-if="store.isOnline(String(user.userId))" class="shrink-0 text-[10px] text-emerald-500">在线</span>
+                    <span v-if="store.isOnline(String(user.id))" class="shrink-0 text-[10px] text-emerald-500">在线</span>
                   </div>
                   <p class="m-0 mt-0.5 truncate text-[11px] text-muted">
-                    账号 {{ user.userName ? `@${user.userName}` : '—' }} · ID {{ user.userId }}
+                    账号 {{ user.userName ? `@${user.userName}` : '—' }} · ID {{ user.id }}
                   </p>
                   <p v-if="user.signature" class="m-0 mt-0.5 truncate text-[11px] text-muted">{{ user.signature }}</p>
                 </div>
                 <n-button
-                  v-if="store.isFriend(String(user.userId))"
+                  v-if="store.isFriend(String(user.id))"
                   size="tiny"
                   secondary
                   @click="chatWith(user)"
@@ -155,7 +155,7 @@ async function addFriend() {
                   发消息
                 </n-button>
                 <n-button
-                  v-else-if="isPending(String(user.userId))"
+                  v-else-if="isPending(String(user.id))"
                   size="tiny"
                   disabled
                 >
@@ -213,11 +213,11 @@ async function addFriend() {
       </template>
       <div v-if="addTarget" class="space-y-4">
         <div class="flex items-center gap-3 rounded-xl bg-soft px-3 py-3">
-          <UserAvatar :name="addTarget.nickName" :id="addTarget.userId" :size="40" />
+          <UserAvatar :name="addTarget.nickName" :id="addTarget.id" :size="40" />
           <div class="min-w-0">
             <p class="m-0 truncate text-sm font-medium">{{ addTarget.nickName }}</p>
             <p class="m-0 mt-0.5 truncate text-[11px] text-muted">
-              {{ addTarget.userName ? `@${addTarget.userName}` : `ID ${addTarget.userId}` }}
+              {{ addTarget.userName ? `@${addTarget.userName}` : `ID ${addTarget.id}` }}
             </p>
           </div>
         </div>

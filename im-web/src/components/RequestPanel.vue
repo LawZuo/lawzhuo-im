@@ -13,7 +13,7 @@ const busyId = ref('')
 const list = computed(() => [...store.requests].sort((a, b) => Number(b.applyTime || 0) - Number(a.applyTime || 0)))
 
 function isIncoming(request: FriendRequestVO): boolean {
-  return String(request.toUserId) === String(store.currentUser?.userId)
+  return String(request.toUserId) === String(store.currentUser?.id)
 }
 
 function personName(request: FriendRequestVO): string {

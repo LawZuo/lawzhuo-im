@@ -1,4 +1,5 @@
 law.imcommon.redis.RedisConfig
+law.imcommon.config.JacksonConfig
 law.imcommon.mq.RedisMQConfig
 law.imcommon.mq.RedisMQConsumerAutoConfiguration
 law.imcommon.jwt.JwtAutoConfiguration

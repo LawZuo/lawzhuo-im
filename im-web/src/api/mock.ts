@@ -65,12 +65,12 @@ export const mockApi = {
   user: {
     self: (): Promise<UserVO> => mockDelay(mockSelf),
     find: (userId: string): Promise<UserVO | null> => {
-      if (userId === mockSelf.userId) return mockDelay(mockSelf)
-      if (userId === stranger.userId) return mockDelay(stranger)
+      if (userId === mockSelf.id) return mockDelay(mockSelf)
+      if (userId === stranger.id) return mockDelay(stranger)
       const friend = findMockFriend(userId)
       return mockDelay(
         friend
-          ? { userId: friend.id, userName: `user_${friend.id}`, nickName: friend.nickName, online: mockOnlineIds.has(friend.id) }
+          ? { id: friend.id, userName: `user_${friend.id}`, nickName: friend.nickName, online: mockOnlineIds.has(friend.id) }
           : null
       )
     },
@@ -83,7 +83,7 @@ export const mockApi = {
     search: (name: string): Promise<UserVO[]> => {
       if (!name) return mockDelay([])
       const users: UserVO[] = [...mockFriends.map((friend) => ({
-        userId: friend.id,
+        id: friend.id,
         userName: `user_${friend.id}`,
         nickName: friend.nickName,
         online: mockOnlineIds.has(friend.id)
@@ -101,12 +101,12 @@ export const mockApi = {
       return mockDelay(friend)
     },
     requestAdd: (toUserId: string, message?: string): Promise<unknown> => {
-      if (toUserId === mockSelf.userId) throw new Error('不允许添加自己为好友')
+      if (toUserId === mockSelf.id) throw new Error('不允许添加自己为好友')
       if (findMockFriend(toUserId)) throw new Error('好友已存在')
-      if (!mockRequests.some((item) => item.fromUserId === mockSelf.userId && item.toUserId === toUserId)) {
+      if (!mockRequests.some((item) => item.fromUserId === mockSelf.id && item.toUserId === toUserId)) {
         mockRequests.push({
           id: nextLocalId(),
-          fromUserId: mockSelf.userId,
+          fromUserId: mockSelf.id,
           toUserId,
           message,
           status: 0,
@@ -117,7 +117,7 @@ export const mockApi = {
     },
     requestHandle: (fromUserId: string, status: 1 | 2): Promise<unknown> => {
       const index = mockRequests.findIndex(
-        (item) => item.fromUserId === fromUserId && item.toUserId === mockSelf.userId
+        (item) => item.fromUserId === fromUserId && item.toUserId === mockSelf.id
       )
       if (index >= 0) {
         mockRequests[index].status = status
@@ -144,7 +144,7 @@ export const mockApi = {
       const message: PrivateMessageVO = {
         id: nextLocalId(),
         localId: dto.localId,
-        sendId: mockSelf.userId,
+        sendId: mockSelf.id,
         recvId: dto.recvId,
         content: dto.content,
         type: dto.type,
@@ -166,7 +166,7 @@ export const mockApi = {
       const group: GroupVO = {
         id: nextLocalId(),
         name,
-        ownerId: mockSelf.userId,
+        ownerId: mockSelf.id,
         showGroupName: name,
         version: Date.now()
       }
@@ -188,7 +188,7 @@ export const mockApi = {
       const message: PrivateMessageVO = {
         id: nextLocalId(),
         localId: dto.localId,
-        sendId: mockSelf.userId,
+        sendId: mockSelf.id,
         recvId: dto.groupId,
         content: dto.content,
         type: dto.type,

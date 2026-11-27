@@ -4,7 +4,7 @@ const now = Date.now()
 const minute = 60_000
 
 export const mockSelf: UserVO = {
-  userId: '1001',
+  id: '1001',
   userName: 'demo',
   nickName: '林知远',
   sex: 0,
@@ -24,7 +24,7 @@ export const mockFriends: FriendVO[] = [
 export const mockOnlineIds = new Set(['2001', '2002', '2004'])
 
 export const mockStranger: UserVO = {
-  userId: '2006',
+  id: '2006',
   userName: 'luxinyao',
   nickName: '陆星遥',
   sex: 1,
@@ -36,7 +36,7 @@ export const mockStranger: UserVO = {
 export const mockUserProfiles: UserVO[] = [
   mockSelf,
   ...mockFriends.map((friend) => ({
-    userId: friend.id,
+    id: friend.id,
     userName: `user_${friend.id}`,
     nickName: friend.nickName,
     headImage: friend.headImage,
@@ -129,7 +129,7 @@ export function findMockFriend(id: string): FriendVO | undefined {
 }
 
 export function mockUserName(id: string): string {
-  if (id === mockSelf.userId) return mockSelf.nickName
+  if (id === mockSelf.id) return mockSelf.nickName
   if (id === '2006') return '陆星遥'
   if (id.startsWith('3')) {
     return mockGroups.find((group) => group.id === id)?.name || '群聊'
