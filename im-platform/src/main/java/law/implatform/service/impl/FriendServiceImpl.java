@@ -289,7 +289,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         PrivateMessageVO messageInfo = new PrivateMessageVO();
         BeanUtils.copyProperties(message, messageInfo);
         IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
-        sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
+        sendMessage.setSender(new IMUserInfo(userId, session.getTerminal()));
         sendMessage.setRecvId(friendId);
         sendMessage.setSendToSelf(false);
         sendMessage.setData(messageInfo);
@@ -297,7 +297,11 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         // 推给对方
         imClient.sendPrivateMessage(sendMessage);
         // 推给自己
-        sendMessage.setRecvId(session.getUserId());
+        messageInfo.setSendId(friendId);
+        messageInfo.setRecvId(userId);
+        sendMessage.setSender(new IMUserInfo(friendId, null));
+        sendMessage.setRecvId(userId);
+        sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
     }
 

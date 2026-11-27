@@ -1,8 +1,10 @@
 package law.implatform.service.impl;
 
+import cn.hutool.core.convert.Convert;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
+import law.imcommon.enums.IMTerminalType;
 import law.implatform.entity.User;
 import law.implatform.exception.GlobalException;
 import law.implatform.mapper.UserMapper;
@@ -15,7 +17,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -72,7 +76,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public List<OnlineTerminalVO> getOnlineTerminals(String userIds) {
-        log.info("获取用户在线的终端类型");
-        return List.of();
+        log.info("获取用户在线的终端类型,userIds: {}", userIds);
+        Map<Long, List<IMTerminalType>> rns = imClient.getOnlineTerminal(Convert.toList(Long.class, userIds.split(",")));
+        ArrayList<OnlineTerminalVO> vos = new ArrayList<>();
+        for (Map.Entry<Long, List<IMTerminalType>> entry : rns.entrySet()) {
+            Long key = entry.getKey();
+            List<IMTerminalType> list = entry.getValue();
+            vos.add(new OnlineTerminalVO(key, list));
+        }
+
+        return vos;
     }
 }

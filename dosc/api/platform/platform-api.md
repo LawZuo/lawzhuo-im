@@ -95,7 +95,6 @@
 | 用户 | GET | `/api/user/find/{id}` | 是 | ✅ |
 | 用户 | GET | `/api/user/find/username/{username}` | 是 | ✅ |
 | 用户 | PUT | `/api/user/update` | 是 | ⚠️ 空实现 |
-| 用户 | GET | `/api/user/search` | 是 | ⚠️ 返回 `[]` |
 | 好友 | GET | `/api/friend/list` | 是 | ✅ |
 | 好友 | GET | `/api/friend/find/{friendId}` | 是 | ✅ |
 | 好友 | POST | `/api/friend/request/add` | 是 | ✅ |
@@ -231,10 +230,6 @@
 
 请求体 `UserVO`，`@Valid` 要求 `id`、`userName`、`nickName` 非空，其余字段可选。
 ⚠️ 当前 `UserServiceImpl.update()` 只打印日志，不落库。
-
-### 4.8 搜索用户 `GET /api/user/search?name=会话`
-
-参数 `name` 必填。响应 `R<List<UserVO>>`。⚠️ 当前固定返回 `[]`。
 
 ---
 

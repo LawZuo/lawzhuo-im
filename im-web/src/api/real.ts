@@ -30,7 +30,6 @@ export const realApi = {
     find: (userId: string) => httpGet<UserVO | null>(`/api/user/find/${encodeURIComponent(userId)}`),
     findByUsername: (username: string) =>
       httpGet<UserVO>(`/api/user/find/username/${encodeURIComponent(username)}`),
-    search: (name: string) => httpGet<UserVO[]>('/api/user/search', { name }),
     onlineTerminals: (userIds: string[]) =>
       httpGet<OnlineTerminalVO[]>('/api/user/terminal/online', { userIds: userIds.join(',') })
   },

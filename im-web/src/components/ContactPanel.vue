@@ -87,8 +87,7 @@ async function runSearch(term: string) {
     )
   }
   jobs.push(
-    api.user.findByUsername(term).then((user) => user && collect([user], found)).catch(() => undefined),
-    api.user.search(term).then((users) => collect(users, found)).catch(() => undefined)
+    api.user.findByUsername(term).then((user) => user && collect([user], found)).catch(() => undefined)
   )
 
   try {

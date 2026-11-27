@@ -80,16 +80,6 @@ export const mockApi = {
       if (profile) return mockDelay(profile)
       throw new Error(`账号 ${username} 不存在`)
     },
-    search: (name: string): Promise<UserVO[]> => {
-      if (!name) return mockDelay([])
-      const users: UserVO[] = [...mockFriends.map((friend) => ({
-        id: friend.id,
-        userName: `user_${friend.id}`,
-        nickName: friend.nickName,
-        online: mockOnlineIds.has(friend.id)
-      })), stranger]
-      return mockDelay(users.filter((user) => user.nickName.includes(name) || user.userName.includes(name)))
-    },
     onlineTerminals: (userIds: string[]): Promise<OnlineTerminalVO[]> =>
       mockDelay(userIds.filter((id) => mockOnlineIds.has(id)).map((userId) => ({ userId, terminals: [0, 2] })))
   },

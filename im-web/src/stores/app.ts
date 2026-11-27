@@ -19,6 +19,16 @@ const DARK_KEY = 'im-web-dark'
 const FONT_SCALE_KEY = 'im-web-font-scale'
 const DEVICE_KEY = 'im-web-device-id'
 
+/** 退出时清空本应用写入的所有本地缓存（token / 主题 / 暗黑 / 字号 / 设备 id）。 */
+function clearLocalCache(): void {
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i)
+    if (key && key.startsWith('im-web-')) keys.push(key)
+  }
+  keys.forEach((key) => localStorage.removeItem(key))
+}
+
 export const themePresets: ThemePreset[] = [
   { name: '海蓝', value: '#2f6bff' },
   { name: '靛青', value: '#4f46e5' },
@@ -106,6 +116,8 @@ export const useAppStore = defineStore('app', () => {
   const totalUnread = computed(() =>
     conversations.value.reduce((sum, conversation) => sum + conversation.unread, 0)
   )
+  // 当前用户在线状态：来自 /api/user/self 返回的 online 字段
+  const selfOnline = computed(() => currentUser.value?.online === true)
   // 待处理的好友申请（收到的、status=0），用于通讯录标记点与列表展示
   const pendingIncomingRequests = computed(() =>
     incomingRequests.value
@@ -240,13 +252,16 @@ export const useAppStore = defineStore('app', () => {
     if (useMock) {
       onlineIds.value = [...mockOnlineIds]
       rememberUsers(mockUserProfiles)
-    } else {
+    } else if (friends.value.length > 0) {
+      // 好友列表有数据时，才把所有好友 id 组合起来查询在线状态
       try {
         const online = await api.user.onlineTerminals(friends.value.map((friend) => friend.id))
         onlineIds.value = online.map((item) => String(item.userId))
       } catch {
         onlineIds.value = []
       }
+    } else {
+      onlineIds.value = []
     }
 
     conversations.value = []
@@ -435,7 +450,7 @@ export const useAppStore = defineStore('app', () => {
 
   function logout() {
     disconnectSocket()
-    clearToken()
+    clearLocalCache()
     token.value = null
     currentUser.value = null
     friends.value = []
@@ -583,6 +598,7 @@ export const useAppStore = defineStore('app', () => {
     activeConversation,
     activeMessages,
     totalUnread,
+    selfOnline,
     isOnline,
     isFriend,
     friendName,

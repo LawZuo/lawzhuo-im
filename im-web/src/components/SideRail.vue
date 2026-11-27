@@ -9,8 +9,7 @@ const store = useAppStore()
 const items: Array<{ key: AppTab; icon: string; label: string }> = [
   { key: 'chats', icon: 'i-lucide-message-circle', label: '消息' },
   { key: 'contacts', icon: 'i-lucide-contact-round', label: '通讯录' },
-  { key: 'groups', icon: 'i-lucide-users-round', label: '群聊' },
-  { key: 'settings', icon: 'i-lucide-settings-2', label: '设置' }
+  { key: 'groups', icon: 'i-lucide-users-round', label: '群聊' }
 ]
 </script>
 
@@ -71,6 +70,7 @@ const items: Array<{ key: AppTab; icon: string; label: string }> = [
           :id="store.currentUser?.id"
           :size="38"
           rounded="full"
+          :online="store.selfOnline"
         />
       </button>
     </div>

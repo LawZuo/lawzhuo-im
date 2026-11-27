@@ -1,5 +1,6 @@
 package law.implatform.model.vo;
 
+import law.imcommon.enums.IMTerminalType;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
@@ -21,5 +22,5 @@ public class OnlineTerminalVO {
     /**
      * 在线终端类型
      */
-    private List<Integer> terminals;
+    private List<IMTerminalType> terminals;
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { NButton, NScrollbar, NSlider, NSwitch, useMessage } from 'naive-ui'
 import { API_BASE_URL } from '@/api'
 import { themePresets, useAppStore } from '@/stores/app'
@@ -7,6 +8,12 @@ import UserAvatar from './UserAvatar.vue'
 
 const store = useAppStore()
 const message = useMessage()
+const router = useRouter()
+
+function logout() {
+  store.logout()
+  void router.replace('/login')
+}
 
 const darkProxy = computed({
   get: () => store.dark,
@@ -58,14 +65,28 @@ function reconnect() {
     <n-scrollbar class="min-h-0 flex-1">
       <div class="mx-auto max-w-[760px] space-y-5 p-6">
         <div class="flex items-center gap-4 rounded-2xl border border-line bg-panel p-5">
-          <UserAvatar :name="store.currentUser?.nickName || '我'" :id="store.currentUser?.id" :size="56" rounded="full" />
+          <UserAvatar
+            :name="store.currentUser?.nickName || '我'"
+            :id="store.currentUser?.id"
+            :size="56"
+            rounded="full"
+            :online="store.selfOnline"
+          />
           <div class="min-w-0 flex-1">
-            <div class="text-base font-semibold">{{ store.currentUser?.nickName || '未登录' }}</div>
+            <div class="flex items-center gap-2">
+              <span class="text-base font-semibold">{{ store.currentUser?.nickName || '未登录' }}</span>
+              <span
+                class="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                :class="store.selfOnline ? 'bg-emerald-500/10 text-emerald-500' : 'bg-slate-500/10 text-muted'"
+              >
+                {{ store.selfOnline ? '在线' : '离线' }}
+              </span>
+            </div>
             <div class="mt-1 text-xs text-muted">
               @{{ store.currentUser?.userName || '-' }} · ID {{ store.currentUser?.id || '-' }}
             </div>
           </div>
-          <n-button type="error" quaternary @click="store.logout()">退出登录</n-button>
+          <n-button type="error" quaternary @click="logout">退出登录</n-button>
         </div>
 
         <div class="rounded-2xl border border-line bg-panel p-5">
