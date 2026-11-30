@@ -2,7 +2,9 @@ package law.implatform.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson.JSON;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
 import law.imcommon.model.IMGroupMessage;
@@ -26,6 +28,7 @@ import law.implatform.service.*;
 import law.implatform.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.time.DateUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -83,11 +86,13 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
             throw new GlobalException("群聊人数不能大于" + Constant.MAX_GROUP_MEMBER + "人");
         }
         List<Friend> friends = friendService.findByFriendIds(userIds);
+
         if (userIds.size() != friends.size()) {
             throw new GlobalException("部分用户不是您的好友，邀请失败");
         }
         // 构建群成员对象
-        Map<Long, Friend> friendMap = friends.stream().collect(Collectors.toMap(Friend::getId, friend -> friend));
+        Map<Long, Friend> friendMap = friends.stream().collect(Collectors.toMap(Friend::getFriendId, friend -> friend));
+        log.info("map对象,{}", friendMap);
         // 创建群
         Group group = new Group();
         group.setName(buildGroupName(user.getNickName(), userIds, friendMap));
@@ -103,6 +108,7 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
 
         List<GroupMember> invitedMembers = userIds.stream().map(id -> {
             Friend friend = friendMap.get(id);
+            log.info("friendId: {}, friend: {}", id, friend);
             GroupMember groupMember = new GroupMember();
             groupMember.setGroupId(group.getId());
             groupMember.setUserId(friend.getFriendId());
@@ -166,7 +172,35 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
 
     @Override
     public List<GroupVO> findGroups(Long version) {
-        return List.of();
+        UserSession session = SecurityUtils.getSession();
+        List<GroupMember> groupMembers;
+
+        if (version > 0) {
+            // 增量拉取
+            LambdaQueryWrapper<GroupMember> wrapper = Wrappers.lambdaQuery();
+            wrapper.eq(GroupMember::getUserId, session.getUserId());
+            wrapper.eq(GroupMember::getVersion, version);
+            groupMembers = groupMemberService.list(wrapper);
+        } else {
+            // 全量拉取查询当前用户的群id列表
+            groupMembers = groupMemberService.findByUserId(session.getUserId());
+            // 60天内退的群可能存在退群前的离线消息,一并返回作为前端缓存
+            Date minQuitTime = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
+            groupMembers.addAll(groupMemberService.findQuitMembers(session.getUserId(), minQuitTime));
+        }
+
+        if (groupMembers.isEmpty()) {
+            return new ArrayList<>();
+        }
+        // 拉取群列表
+        List<Long> ids = groupMembers.stream().map((GroupMember::getGroupId)).toList();
+        LambdaQueryWrapper<Group> wrapper = Wrappers.lambdaQuery();
+        wrapper.in(Group::getId, ids);
+        List<Group> groups = this.list(wrapper);
+
+        // 转vo
+        Map<Long, GroupMember> map = groupMembers.stream().collect(Collectors.toMap(GroupMember::getGroupId, o -> o));
+        return groups.stream().map(group -> convert(group, map.get(group.getId()))).collect(Collectors.toList());
     }
 
     // 构建群名
@@ -248,7 +282,7 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
         groupMessage.setStatus(MessageStatus.PENDING.code());
         groupMessage.setSendTime(new Date());
         groupMessage.setSendId(session.getUserId());
-        groupMessageService.save(groupMessage);
+        groupMessageService.saveMessage(groupMessage);
 
         // 推送群聊消息
         GroupMessageVO msgInfo = new GroupMessageVO();

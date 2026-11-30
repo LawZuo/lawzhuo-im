@@ -3,6 +3,7 @@ package law.implatform.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import law.implatform.entity.GroupMember;
 
+import java.util.Date;
 import java.util.List;
 
 public interface GroupMemberService extends IService<GroupMember> {
@@ -30,4 +31,21 @@ public interface GroupMemberService extends IService<GroupMember> {
      * 通过群聊ID获取所有成员的ids
      */
     List<Long> findUserIdsByGroupId(Long groupId);
+
+    /**
+     * 根据用户id查询群聊成员
+     *
+     * @param userId 用户id
+     * @return 成员列表
+     */
+    List<GroupMember> findByUserId(Long userId);
+
+    /**
+     * 根据用户id查询某段时间内退的群
+     *
+     * @param userId      用户id
+     * @param minQuitTime 退群时间
+     * @return 成员列表
+     */
+    public List<GroupMember> findQuitMembers(Long userId, Date minQuitTime);
 }

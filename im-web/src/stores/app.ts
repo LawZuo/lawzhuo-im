@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { defineStore } from 'pinia'
+import { acceptHMRUpdate, defineStore } from 'pinia'
 import { api, clearToken, getToken, setToken, USE_MOCK } from '@/api'
 import { mockGroupMessages, mockOnlineIds, mockUserProfiles } from '@/mock/data'
 import { ImSocketClient, type ForceLogoutData, type FriendStatusData } from '@/services/ws'
@@ -222,12 +222,29 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  async function refreshGroups() {
-    const list = await api.group.list()
-    groups.value = list
-    for (const group of list) {
+  function applyGroups(list: GroupVO[]) {
+    groups.value = list.filter((group) => !group.quit && !group.dissolve)
+    const groupIds = new Set(groups.value.map((group) => group.id))
+    conversations.value = conversations.value.filter(
+      (conversation) => conversation.kind !== 'group' || groupIds.has(conversation.id)
+    )
+    for (const group of groups.value) {
       ensureConversation(group.id, 'group', group.showGroupName || group.name, group.isTop)
+      const conversation = conversations.value.find((item) => item.id === group.id && item.kind === 'group')
+      if (conversation) {
+        conversation.name = group.showGroupName || group.name
+        conversation.pinned = Boolean(group.isTop)
+      }
     }
+    if (activeId.value && !conversations.value.some((item) => item.id === activeId.value)) {
+      activeId.value = ''
+    }
+    sortConversations()
+  }
+
+  async function refreshGroups() {
+    // 本地未持久化群列表，每次以 version=0 获取全量，避免用增量响应覆盖列表。
+    applyGroups(await api.group.list(0))
   }
 
   async function refreshRequests() {
@@ -240,13 +257,12 @@ export const useAppStore = defineStore('app', () => {
 
     const [friendList, groupList, requestList, offline] = await Promise.all([
       api.friend.list(),
-      api.group.list(),
+      api.group.list(0),
       api.friend.requestList(),
       api.message.loadOffline(0)
     ])
 
     friends.value = friendList.filter((friend) => !friend.deleted)
-    groups.value = groupList
     requests.value = requestList
 
     if (useMock) {
@@ -268,9 +284,7 @@ export const useAppStore = defineStore('app', () => {
     for (const friend of friends.value) {
       ensureConversation(friend.id, 'private', friend.nickName, friend.isTop)
     }
-    for (const group of groups.value) {
-      ensureConversation(group.id, 'group', group.showGroupName || group.name, group.isTop)
-    }
+    applyGroups(groupList)
 
     for (const vo of offline) {
       const outgoing = String(vo.sendId) === String(user.id)
@@ -616,6 +630,11 @@ export const useAppStore = defineStore('app', () => {
     handleFriendRequest,
     createGroup,
     refreshFriends,
+    refreshGroups,
     refreshRequests
   }
 })
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useAppStore, import.meta.hot))
+}

@@ -95,6 +95,8 @@ export interface GroupVO {
   notice?: string
   showGroupName?: string
   showNickName?: string
+  dissolve?: boolean
+  quit?: boolean
   isDnd?: boolean
   isTop?: boolean
   version?: number

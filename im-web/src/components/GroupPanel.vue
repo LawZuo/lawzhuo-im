@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { NButton, NCheckbox, NCheckboxGroup, NInput, NModal, NScrollbar, useMessage } from 'naive-ui'
+import { computed, onMounted, ref } from 'vue'
+import { NButton, NCheckbox, NCheckboxGroup, NEmpty, NInput, NModal, NScrollbar, NSpin, useMessage } from 'naive-ui'
 import { useAppStore } from '@/stores/app'
 import UserAvatar from './UserAvatar.vue'
 
@@ -10,6 +10,23 @@ const keyword = ref('')
 const showCreate = ref(false)
 const selected = ref<string[]>([])
 const creating = ref(false)
+const loading = ref(false)
+const loadError = ref('')
+
+async function loadGroups() {
+  if (loading.value) return
+  loading.value = true
+  loadError.value = ''
+  try {
+    await store.refreshGroups()
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : '群聊列表加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadGroups)
 
 const filteredGroups = computed(() => {
   const key = keyword.value.trim().toLowerCase()
@@ -43,10 +60,15 @@ async function createGroup() {
           <h1 class="m-0 text-[19px] font-semibold tracking-tight">群聊</h1>
           <p class="m-0 mt-0.5 text-xs text-muted">{{ store.groups.length }} 个群聊</p>
         </div>
-        <n-button size="small" type="primary" secondary @click="showCreate = true">
-          <span class="i-lucide-plus mr-1" />
-          新建
-        </n-button>
+        <div class="flex items-center gap-1">
+          <n-button size="small" quaternary :loading="loading" :disabled="loading" aria-label="刷新群聊列表" @click="loadGroups">
+            <span class="i-lucide-refresh-cw" />
+          </n-button>
+          <n-button size="small" type="primary" secondary @click="showCreate = true">
+            <span class="i-lucide-plus mr-1" />
+            新建
+          </n-button>
+        </div>
       </div>
       <n-input v-model:value="keyword" size="small" clearable placeholder="搜索群聊">
         <template #prefix>
@@ -56,6 +78,18 @@ async function createGroup() {
     </div>
 
     <n-scrollbar class="min-h-0 flex-1">
+      <div v-if="loading && !store.groups.length" class="flex justify-center py-8">
+        <n-spin size="small" />
+      </div>
+      <div v-if="loadError" class="px-4 py-3 text-xs text-muted" role="alert">
+        <p class="m-0 mb-2">{{ loadError }}</p>
+        <n-button size="tiny" :loading="loading" :disabled="loading" @click="loadGroups">重试</n-button>
+      </div>
+      <n-empty
+        v-if="!loading && !loadError && !filteredGroups.length"
+        class="py-8"
+        :description="keyword.trim() ? '未找到匹配的群聊' : '暂无群聊'"
+      />
       <div class="px-2 pb-4">
         <button
           v-for="group in filteredGroups"
