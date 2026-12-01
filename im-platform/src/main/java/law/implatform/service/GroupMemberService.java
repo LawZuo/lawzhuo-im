@@ -48,4 +48,16 @@ public interface GroupMemberService extends IService<GroupMember> {
      * @return 成员列表
      */
     public List<GroupMember> findQuitMembers(Long userId, Date minQuitTime);
+
+    /**
+     * 根据群里ID查询群聊成员
+     */
+    List<GroupMember> findByGroupId(Long groupId, Long version);
+
+    /**
+     * 通过群id移除群成员
+     */
+    void removeByGroupId(Long groupId);
+
+    void removeByGroupAndUserId(Long groupId, Long userId);
 }

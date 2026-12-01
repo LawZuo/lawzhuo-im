@@ -10,6 +10,7 @@ import law.imclient.IMClient;
 import law.imcommon.model.IMGroupMessage;
 import law.imcommon.model.IMUserInfo;
 import law.imcommon.model.UserSession;
+import law.implatform.annotation.RedisLock;
 import law.implatform.contant.Constant;
 import law.implatform.contant.RedisKey;
 import law.implatform.entity.Friend;
@@ -20,7 +21,9 @@ import law.implatform.enums.MessageStatus;
 import law.implatform.enums.MessageType;
 import law.implatform.exception.GlobalException;
 import law.implatform.mapper.GroupMapper;
+import law.implatform.model.dto.GroupInviteDTO;
 import law.implatform.model.dto.GroupNewDTO;
+import law.implatform.model.vo.GroupMemberVO;
 import law.implatform.model.vo.GroupMessageVO;
 import law.implatform.model.vo.GroupVO;
 import law.implatform.model.vo.UserVO;
@@ -34,6 +37,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +56,7 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
     private final GroupMemberService groupMemberService;
     private final GroupMessageService groupMessageService;
     private final IMClient imClient;
-    private final CacheManager cacheManager;
+    private final RedisTemplate<String, Object> redisTemplate;
 
     @Override
     public GroupVO findById(Long groupId) {
@@ -66,6 +70,96 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
             throw new GlobalException("您未加入群聊");
         }
         return convert(group, member);
+    }
+
+    @RedisLock(prefixKey = RedisKey.IM_LOCK_GROUP_ENTER, key = "#dto.getGroupId()")
+    @Override
+    public void invite(GroupInviteDTO dto) {
+        // 1. 获取用户信息
+        UserSession session = SecurityUtils.getSession();
+
+        // 2. 判断群状态
+        Group group = this.getAndCheckById(dto.getGroupId());
+
+        // 3. 判断用户是否在群里
+        GroupMember groupMember = groupMemberService.findByGroupAndUserId(dto.getGroupId(), session.getUserId());
+        if (Objects.isNull(groupMember)) {
+            throw new GlobalException("您不在群聊中,邀请失败");
+        }
+
+        // 4. 群聊人数校验
+        List<GroupMember> groupMembers = groupMemberService.findByGroupId(dto.getGroupId(), 0L);
+        long count = groupMembers.stream().filter(f -> !f.getQuit()).count();
+        if (dto.getFriendIds().size() + count > Constant.MAX_GROUP_MEMBER) {
+            throw new GlobalException("群聊人数不能大于" + Constant.MAX_GROUP_MEMBER + "人");
+        }
+
+        // 5. 获取好友信息
+        List<Friend> friends = friendService.findByFriendIds(dto.getFriendIds());
+        if (dto.getFriendIds().size() != friends.size()) {
+            throw new GlobalException("部分用户不是您的好友，邀请失败");
+        }
+
+        // 6. 批量保存成员数据
+        List<GroupMember> members = friends.stream().map(m -> {
+            GroupMember member = groupMembers.stream()
+                    .filter(f -> f.getUserId().equals(m.getFriendId()))
+                    .findFirst()
+                    .orElseGet(GroupMember::new);
+            member.setGroupId(dto.getGroupId());
+            member.setUserId(m.getFriendId());
+            member.setUserNickName(m.getFriendNickName());
+            member.setHeadImage(m.getFriendHeadImage());
+            member.setCreatedTime(new Date());
+            member.setQuit(false);
+            return member;
+        }).toList();
+        if (!members.isEmpty()) {
+            groupMemberService.saveOrUpdateBatch(group.getId(), groupMembers);
+        }
+
+        // 7. 推送同步消息给被邀请人
+        for (GroupMember m : members) {
+            GroupVO groupVo = convert(group, m);
+            sendAddGroupMessage(groupVo, List.of(m.getUserId()), false);
+        }
+
+        // 8. 推送进入群聊消息
+        List<Long> userIds = groupMemberService.findUserIdsByGroupId(dto.getGroupId());
+        String memberNames = members.stream().map(GroupMember::getShowNickName).collect(Collectors.joining(","));
+        String content = String.format(" %s 邀请 %s 加入了群聊", session.getNickName(), memberNames);
+        this.sendTipMessage(dto.getGroupId(), userIds, content);
+        log.info("邀请进入群聊，群聊id:{},群聊名称:{},被邀请用户id:{}", group.getId(), group.getName(),
+                dto.getFriendIds());
+    }
+
+    @Override
+    public List<GroupMemberVO> findGroupMembers(Long groupId, Long version) {
+        Group group = getById(groupId);
+        List<GroupMember> members = groupMemberService.findByGroupId(groupId, version);
+        return members.stream().map(m -> {
+            GroupMemberVO vo = new GroupMemberVO();
+            BeanUtils.copyProperties(m, vo);
+            // 优先使用好友备注昵称
+            vo.setShowGroupName(StrUtil.blankToDefault(m.getRemarkGroupName(), group.getName()));
+            return vo;
+        }).collect(Collectors.toList());
+    }
+
+    @Cacheable(key = "#groupId")
+    @Override
+    public Group getAndCheckById(Long groupId) {
+        Group group = super.getById(groupId);
+        if (Objects.isNull(group)) {
+            throw new GlobalException("群组不存在");
+        }
+        if (group.getDissolve()) {
+            throw new GlobalException("群组'" + group.getName() + "'已解散");
+        }
+        if (group.getIsBanned()) {
+            throw new GlobalException("群组'" + group.getName() + "'已被封禁,原因:" + group.getReason());
+        }
+        return group;
     }
 
     @Override
@@ -142,10 +236,33 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
 
     }
 
+    @CacheEvict(key = "#vo.getId()")
+    @Transactional(rollbackFor = Exception.class)
     @Override
-    public GroupVO updateGroup(GroupVO groupVO) {
+    public GroupVO updateGroup(GroupVO vo) {
         log.info("更新群聊");
-        return null;
+        UserSession session = SecurityUtils.getSession();
+        // 校验是不是群主，只有群主能改信息
+        Group group = this.getAndCheckById(vo.getId());
+        // 更新成员信息
+        GroupMember member = groupMemberService.findByGroupAndUserId(vo.getId(), session.getUserId());
+        if (Objects.isNull(member) || member.getQuit()) {
+            throw new GlobalException("您不是群聊的成员");
+        }
+        member.setRemarkNickName(vo.getRemarkNickName());
+        member.setRemarkGroupName(vo.getRemarkGroupName());
+        member.setVersion(groupMemberService.getNextVersion());
+        groupMemberService.updateById(member);
+        // 群主有权修改群基本信息
+        if (group.getOwnerId().equals(session.getUserId())) {
+            group.setHeadImage(vo.getHeadImage());
+            group.setHeadImageThumb(vo.getHeadImageThumb());
+            group.setName(vo.getName());
+            group.setNotice(vo.getNotice());
+            this.updateById(group);
+        }
+        log.info("修改群聊，群聊id:{},群聊名称:{}", group.getId(), group.getName());
+        return convert(group, member);
     }
 
     @Override
@@ -154,20 +271,61 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
     public void deleteGroup(Long groupId) {
         log.info("删除群聊，群聊ID: {}", groupId);
 
-        // 检查缓存是否被删除
-        Cache cache = cacheManager.getCache(RedisKey.IM_CACHE_GROUP);
-        assert cache != null;
-        Cache.ValueWrapper wrapper = cache.get(groupId);
-        log.info("缓存是否还存在: {}", wrapper != null); // true 说明还在
-
         UserSession session = SecurityUtils.getSession();
         Group group = this.getById(groupId);
-        log.info("从数据库中获取群聊信息: {}", group.toString());
+        if (!group.getOwnerId().equals(session.getUserId())) {
+            throw new GlobalException("只有群主才有权限解除群聊");
+        }
+
+        // 群聊用户id
+        List<Long> userIds = groupMemberService.findUserIdsByGroupId(groupId);
+        // 先发解散提示，再退群，保证离线可拉取到提示语
+        String content = String.format("'%s'解散了群聊", session.getNickName());
+        this.sendTipMessage(groupId, userIds, content);
+
+        // 逻辑删除群数据
+        group.setDissolve(true);
+        this.updateById(group);
+        // 删除成员数据
+        groupMemberService.removeByGroupId(groupId);
+        // 清理已读缓存
+        String key = StrUtil.join(":", RedisKey.IM_GROUP_READED_POSITION, groupId);
+        redisTemplate.delete(key);
+        // 推送同步消息
+        this.sendDelGroupMessage(groupId, userIds);
+        log.info("删除群聊，群聊id:{},群聊名称:{}", group.getId(), group.getName());
+    }
+
+    @Override
+    public void quitGroup(Long groupId) {
+        Long userId = SecurityUtils.getSession().getUserId();
+        Group group = this.getById(groupId);
+        if (group.getOwnerId().equals(userId)) {
+            throw new GlobalException("您是群主，不可退出群聊");
+        }
+        GroupMember member = groupMemberService.findByGroupAndUserId(groupId, userId);
+        List<Long> userIds = groupMemberService.findUserIdsByGroupId(groupId);
+        // 先发退出提示，再退群，保证离线可拉取到提示语
+        String content = String.format("%s 退出了群聊", member.getShowNickName());
+        this.sendTipMessage(groupId, userIds, content);
+        groupMemberService.removeByGroupAndUserId(groupId, userId);
+        // 推送同步消息
+        this.sendDelGroupMessage(groupId, List.of(userId));
+        log.info("退出群聊，群聊id:{},群聊名称:{},用户id:{}", group.getId(), group.getName(), userId);
     }
 
     @Override
     public GroupVO findGroupById(Long id) {
-        return null;
+        UserSession session = SecurityUtils.getSession();
+        Group group = super.getById(id);
+        if (Objects.isNull(group)) {
+            throw new GlobalException("群组不存在");
+        }
+        GroupMember member = groupMemberService.findByGroupAndUserId(id, session.getUserId());
+        if (Objects.isNull(member)) {
+            throw new GlobalException("您未加入群聊");
+        }
+        return convert(group, member);
     }
 
     @Override
@@ -268,6 +426,23 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
         // 推送消息
         imClient.sendGroupMessage(sendMessage);
 
+    }
+
+    // 发送删除群消息
+    private void sendDelGroupMessage(Long groupId, List<Long> recvIds) {
+        UserSession session = SecurityUtils.getSession();
+        GroupMessageVO msgInfo = new GroupMessageVO();
+        msgInfo.setType(MessageType.GROUP_DEL.code());
+        msgInfo.setSendTime(new Date());
+        msgInfo.setGroupId(groupId);
+        msgInfo.setSendId(session.getUserId());
+        IMGroupMessage<GroupMessageVO> sendMessage = new IMGroupMessage<>();
+        sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
+        sendMessage.setRecvIds(recvIds);
+        sendMessage.setData(msgInfo);
+        sendMessage.setSendResult(false);
+        sendMessage.setSendToSelf(false);
+        imClient.sendGroupMessage(sendMessage);
     }
 
     // 发送提示消息

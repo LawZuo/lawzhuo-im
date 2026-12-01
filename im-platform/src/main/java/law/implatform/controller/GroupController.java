@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import law.imcommon.util.R;
 import law.implatform.annotation.RepeatSubmit;
+import law.implatform.model.dto.GroupInviteDTO;
 import law.implatform.model.dto.GroupNewDTO;
 import law.implatform.model.vo.GroupVO;
 import law.implatform.service.GroupService;
@@ -32,6 +33,14 @@ public class GroupController {
         return R.success(groupService.createGroup(groupNewDTO));
     }
 
+    // 邀请进群
+    @RepeatSubmit
+    @PostMapping("/invite")
+    public R<Void> invite(@Valid @RequestBody GroupInviteDTO dto) {
+        groupService.invite(dto);
+        return R.success();
+    }
+
     // 修改群聊信息
     @RepeatSubmit
     @PostMapping("/edit")
@@ -56,6 +65,7 @@ public class GroupController {
     @RepeatSubmit
     @DeleteMapping("/quit/{groupId}")
     public R<Void> quitGroup(@NotNull(message = "群聊id不能为空") @PathVariable Long groupId) {
+        groupService.quitGroup(groupId);
         return R.success();
     }
 

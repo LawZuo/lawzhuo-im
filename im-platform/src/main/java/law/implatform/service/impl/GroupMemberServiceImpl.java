@@ -1,6 +1,7 @@
 package law.implatform.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.implatform.contant.RedisKey;
@@ -10,6 +11,7 @@ import law.implatform.service.GroupMemberService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -79,5 +81,40 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
         wrapper.eq(GroupMember::getQuit, true);
         wrapper.ge(GroupMember::getQuitTime, minQuitTime);
         return this.list(wrapper);
+    }
+
+    @Override
+    public List<GroupMember> findByGroupId(Long groupId, Long version) {
+        LambdaQueryWrapper<GroupMember> queryWrapper = Wrappers.lambdaQuery();
+        queryWrapper.eq(GroupMember::getGroupId, groupId);
+        queryWrapper.gt(version > 0, GroupMember::getVersion, version);
+        return this.list(queryWrapper);
+    }
+
+    @CacheEvict(key = "#groupId")
+    @Override
+    public void removeByGroupId(Long groupId) {
+        Long version = getNextVersion();
+        LambdaUpdateWrapper<GroupMember> wrapper = Wrappers.lambdaUpdate();
+        wrapper.eq(GroupMember::getGroupId, groupId);
+        wrapper.eq(GroupMember::getQuit, false);
+        wrapper.set(GroupMember::getQuit, true);
+        wrapper.set(GroupMember::getQuitTime, new Date());
+        wrapper.set(GroupMember::getVersion, version);
+        this.update(wrapper);
+    }
+
+    @CacheEvict(key = "#groupId")
+    @Override
+    public void removeByGroupAndUserId(Long groupId, Long userId) {
+        Long version = getNextVersion();
+        LambdaUpdateWrapper<GroupMember> wrapper = Wrappers.lambdaUpdate();
+        wrapper.eq(GroupMember::getGroupId, groupId);
+        wrapper.eq(GroupMember::getUserId, userId);
+        wrapper.eq(GroupMember::getQuit, false);
+        wrapper.set(GroupMember::getQuit, true);
+        wrapper.set(GroupMember::getQuitTime, new Date());
+        wrapper.set(GroupMember::getVersion, version);
+        this.update(wrapper);
     }
 }
