@@ -86,6 +86,27 @@ export interface GroupNewDTO {
   userIds: string[]
 }
 
+/** 邀请好友进群：groupId 群 id，friendIds 好友用户 id 列表（最多 50 人） */
+export interface GroupInviteDTO {
+  groupId: string
+  friendIds: string[]
+}
+
+/** 群成员（GET /group/members/{groupId}） */
+export interface GroupMemberVO {
+  userId: string
+  /** 群内显示昵称 */
+  showNickName?: string
+  /** 群内昵称备注 */
+  remarkNickName?: string
+  headImage?: string
+  quit?: boolean
+  online?: boolean
+  showGroupName?: string
+  remarkGroupName?: string
+  version?: number
+}
+
 export interface GroupVO {
   id: string
   name: string
@@ -93,10 +114,18 @@ export interface GroupVO {
   headImage?: string
   headImageThumb?: string
   notice?: string
-  showGroupName?: string
+  /** 群内显示昵称 */
   showNickName?: string
+  /** 我在群内的昵称备注 */
+  remarkNickName?: string
+  /** 群名显示名称 */
+  showGroupName?: string
+  /** 我的群名备注 */
+  remarkGroupName?: string
   dissolve?: boolean
   quit?: boolean
+  isBanned?: boolean
+  reason?: string
   isDnd?: boolean
   isTop?: boolean
   version?: number

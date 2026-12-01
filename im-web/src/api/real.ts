@@ -2,6 +2,8 @@ import { httpDelete, httpGet, httpPost, httpPut } from './request'
 import type {
   FriendRequestVO,
   FriendVO,
+  GroupInviteDTO,
+  GroupMemberVO,
   GroupMessageVO,
   GroupNewDTO,
   GroupVO,
@@ -50,9 +52,13 @@ export const realApi = {
   },
   group: {
     create: (dto: GroupNewDTO) => httpPost<GroupVO>('/group/new', dto),
+    invite: (dto: GroupInviteDTO) => httpPost<unknown>('/group/invite', dto),
     list: (version = 0) => httpGet<GroupVO[]>('/group/list', { version }),
     find: (groupId: string) => httpGet<GroupVO | null>(`/group/find/${encodeURIComponent(groupId)}`),
-    edit: (dto: Partial<GroupVO> & { id: string }) => httpPost<unknown>('/group/edit', dto),
+    members: (groupId: string, version = 0) =>
+      httpGet<GroupMemberVO[]>(`/group/members/${encodeURIComponent(groupId)}`, { version }),
+    // 后端接收 GroupVO：群主可改群名/公告/头像，成员可改自己的群昵称与群备注
+    edit: (dto: Partial<GroupVO> & { id: string }) => httpPost<GroupVO>('/group/edit', dto),
     quit: (groupId: string) => httpDelete<unknown>(`/group/quit/${encodeURIComponent(groupId)}`),
     dissolve: (groupId: string) => httpDelete<unknown>(`/group/delete/${encodeURIComponent(groupId)}`),
     sendMessage: (dto: {

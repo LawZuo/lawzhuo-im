@@ -1,6 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { NButton, NEmpty, NModal, NPopover, NScrollbar, NTooltip, useMessage } from 'naive-ui'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import {
+  NButton,
+  NCheckbox,
+  NCheckboxGroup,
+  NEmpty,
+  NInput,
+  NModal,
+  NPopconfirm,
+  NPopover,
+  NScrollbar,
+  NTooltip,
+  useMessage
+} from 'naive-ui'
 import { useAppStore } from '@/stores/app'
 import { mockGroupMemberIds } from '@/mock/data'
 import { formatDayDivider } from '@/utils/time'
@@ -54,15 +66,38 @@ const groupInfo = computed(() =>
 const members = computed<GroupMember[]>(() => {
   if (!isGroup.value || !conversation.value) return []
   const groupId = conversation.value.id
+  const ownerId = String(groupInfo.value?.ownerId || '')
+  const selfId = String(store.currentUser?.id || '')
+
+  // 优先使用 /group/members 接口返回的真实成员
+  if (store.groupMembers.length) {
+    return store.groupMembers
+      .map((member) => {
+        const id = String(member.userId)
+        const info = store.userInfo(id)
+        return {
+          id,
+          name: member.remarkNickName || member.showNickName || store.friendName(id),
+          userName: info?.userName,
+          signature: info?.signature,
+          online: member.online ?? store.isOnline(id),
+          isOwner: ownerId === id,
+          isSelf: selfId === id
+        }
+      })
+      .sort(memberSort)
+  }
+
+  // 接口无数据时的本地推断兜底（离线/演示场景）
   const ids = new Set<string>()
-  if (groupInfo.value?.ownerId) ids.add(String(groupInfo.value.ownerId))
+  if (ownerId) ids.add(ownerId)
   if (store.useMock) {
     for (const id of mockGroupMemberIds[groupId] || []) ids.add(id)
   }
   for (const item of store.activeMessages) {
     if (item.senderId && item.senderId !== 'system') ids.add(item.senderId)
   }
-  if (store.currentUser?.id) ids.add(String(store.currentUser.id))
+  if (selfId) ids.add(selfId)
 
   return [...ids]
     .map((id) => {
@@ -73,15 +108,110 @@ const members = computed<GroupMember[]>(() => {
         userName: info?.userName,
         signature: info?.signature,
         online: store.isOnline(id),
-        isOwner: String(groupInfo.value?.ownerId || '') === id,
-        isSelf: String(store.currentUser?.id || '') === id
+        isOwner: ownerId === id,
+        isSelf: selfId === id
       }
     })
-    .sort((a, b) => {
-      const rank = (item: GroupMember) => (item.isOwner ? 0 : item.isSelf ? 1 : 2)
-      return rank(a) - rank(b) || a.name.localeCompare(b.name, 'zh-CN')
-    })
+    .sort(memberSort)
 })
+
+function memberSort(a: GroupMember, b: GroupMember) {
+  const rank = (item: GroupMember) => (item.isOwner ? 0 : item.isSelf ? 1 : 2)
+  return rank(a) - rank(b) || a.name.localeCompare(b.name, 'zh-CN')
+}
+
+// 是否群主（群主可改群信息、邀请成员、解散群）
+const isOwner = computed(() => Boolean(groupInfo.value?.ownerId)
+  && String(groupInfo.value?.ownerId) === String(store.currentUser?.id || ''))
+
+// 消息发送者是否为群主（用于在消息气泡上标识身份）
+function isMessageFromOwner(message: ChatMessage) {
+  return isGroup.value && Boolean(groupInfo.value?.ownerId)
+    && String(message.senderId) === String(groupInfo.value?.ownerId)
+}
+
+// ---------- 邀请成员 ----------
+const inviteVisible = ref(false)
+const inviteSelected = ref<string[]>([])
+const inviting = ref(false)
+
+// 可邀请的好友：排除已在群里的，且一次最多 50 人
+const inviteCandidates = computed(() => {
+  const joined = new Set(members.value.map((member) => member.id))
+  return store.friends.filter((friend) => !joined.has(String(friend.id)))
+})
+
+async function submitInvite() {
+  if (!inviteSelected.value.length || !conversation.value) return
+  inviting.value = true
+  try {
+    await store.inviteGroupMembers(conversation.value.id, [...inviteSelected.value])
+    message.success(`已邀请 ${inviteSelected.value.length} 位好友入群`)
+    inviteVisible.value = false
+    inviteSelected.value = []
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '邀请失败')
+  } finally {
+    inviting.value = false
+  }
+}
+
+// ---------- 群信息编辑 ----------
+const settingsVisible = ref(false)
+const savingGroup = ref(false)
+const groupForm = reactive({
+  name: '',
+  notice: '',
+  remarkNickName: '',
+  remarkGroupName: ''
+})
+
+function openSettings() {
+  if (!groupInfo.value) return
+  groupForm.name = groupInfo.value.name || ''
+  groupForm.notice = groupInfo.value.notice || ''
+  groupForm.remarkNickName = groupInfo.value.remarkNickName || ''
+  groupForm.remarkGroupName = groupInfo.value.remarkGroupName || ''
+  settingsVisible.value = true
+}
+
+async function saveSettings() {
+  if (!conversation.value) return
+  savingGroup.value = true
+  try {
+    await store.updateGroup({
+      id: conversation.value.id,
+      name: groupForm.name,
+      notice: groupForm.notice,
+      remarkNickName: groupForm.remarkNickName,
+      remarkGroupName: groupForm.remarkGroupName
+    })
+    message.success('群信息已保存')
+    settingsVisible.value = false
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '保存失败')
+  } finally {
+    savingGroup.value = false
+  }
+}
+
+// ---------- 解散 / 退出 ----------
+const leavingGroup = ref(false)
+
+async function leaveGroup(action: 'quit' | 'dissolve') {
+  if (!conversation.value) return
+  leavingGroup.value = true
+  try {
+    if (action === 'dissolve') await store.dissolveGroup(conversation.value.id)
+    else await store.quitGroup(conversation.value.id)
+    message.success(action === 'dissolve' ? '群聊已解散' : '已退出群聊')
+    settingsVisible.value = false
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '操作失败')
+  } finally {
+    leavingGroup.value = false
+  }
+}
 
 const memberModalVisible = computed({
   get: () => selectedMember.value !== null,
@@ -104,9 +234,15 @@ watch(
 
 watch(
   () => store.activeId,
-  () => {
+  (id) => {
     membersOpen.value = false
     selectedMember.value = null
+    inviteSelected.value = []
+    // 打开群聊时拉取真实成员列表；加载失败时回退到本地推断
+    store.groupMembers = []
+    if (id && store.conversations.some((item) => item.id === id && item.kind === 'group')) {
+      void store.loadGroupMembers(id).catch(() => { store.groupMembers = [] })
+    }
   }
 )
 
@@ -179,6 +315,22 @@ function notReady(name: string) {
             </template>
             {{ membersOpen ? '收起群成员' : '查看群成员' }}
           </n-tooltip>
+          <n-tooltip v-if="isGroup && isOwner" trigger="hover">
+            <template #trigger>
+              <button class="icon-btn flex h-8 w-8 items-center justify-center text-base text-muted" @click="inviteVisible = true">
+                <span class="i-lucide-user-plus" />
+              </button>
+            </template>
+            邀请成员
+          </n-tooltip>
+          <n-tooltip v-if="isGroup" trigger="hover">
+            <template #trigger>
+              <button class="icon-btn flex h-8 w-8 items-center justify-center text-base text-muted" @click="openSettings">
+                <span class="i-lucide-settings" />
+              </button>
+            </template>
+            群设置
+          </n-tooltip>
           <n-tooltip trigger="hover">
             <template #trigger>
               <button class="icon-btn flex h-8 w-8 items-center justify-center text-base text-muted" @click="notReady('搜索聊天记录')">
@@ -217,6 +369,7 @@ function notReady(name: string) {
                 <MessageBubble
                   :message="entry.message"
                   :show-sender-name="conversation.kind === 'group' && entry.message.direction === 'in'"
+                  :is-owner="isMessageFromOwner(entry.message)"
                 />
               </template>
             </div>
@@ -295,7 +448,17 @@ function notReady(name: string) {
               </button>
             </div>
             <n-scrollbar class="min-h-0 flex-1">
-              <div class="px-2 py-2">
+              <div class="space-y-1 px-2 py-2">
+                <button
+                  v-if="isOwner"
+                  class="flex w-full items-center gap-2.5 rounded-lg border border-dashed border-line px-2 py-2 text-left text-muted transition hover:border-brand hover:text-brand"
+                  @click="inviteVisible = true"
+                >
+                  <span class="flex h-8 w-8 items-center justify-center rounded-full bg-soft">
+                    <span class="i-lucide-user-plus text-sm" />
+                  </span>
+                  <span class="text-xs">邀请好友入群</span>
+                </button>
                 <button
                   v-for="member in members"
                   :key="member.id"
@@ -314,9 +477,6 @@ function notReady(name: string) {
                 </button>
               </div>
             </n-scrollbar>
-            <p class="m-0 shrink-0 border-t border-line px-4 py-2.5 text-[10px] leading-4 text-muted">
-              后端暂无群成员查询接口，列表由群主、本人及会话中发过言的成员组成。
-            </p>
           </aside>
         </transition>
       </div>
@@ -375,6 +535,104 @@ function notReady(name: string) {
           <n-button v-if="!selectedMember.isSelf" size="small" type="primary" @click="startChatWith(selectedMember)">
             发消息
           </n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 邀请好友入群 -->
+    <n-modal v-model:show="inviteVisible" preset="card" title="邀请好友入群" class="w-[440px]">
+      <p class="mb-3 mt-0 text-xs text-muted">选择要邀请的好友，一次最多 50 人。</p>
+      <n-scrollbar style="max-height: 300px">
+        <n-checkbox-group v-model:value="inviteSelected">
+          <div class="space-y-1 pr-2">
+            <n-checkbox
+              v-for="friend in inviteCandidates"
+              :key="friend.id"
+              :value="friend.id"
+              class="flex w-full items-center py-1.5"
+            >
+              <div class="flex items-center gap-2.5">
+                <UserAvatar :name="friend.nickName" :id="friend.id" :size="30" />
+                <span>{{ friend.nickName }}</span>
+              </div>
+            </n-checkbox>
+          </div>
+        </n-checkbox-group>
+      </n-scrollbar>
+      <p v-if="!inviteCandidates.length" class="py-6 text-center text-xs text-muted">没有可邀请的好友</p>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <n-button size="small" @click="inviteVisible = false">取消</n-button>
+          <n-button
+            size="small"
+            type="primary"
+            :loading="inviting"
+            :disabled="!inviteSelected.length"
+            @click="submitInvite"
+          >
+            邀请（{{ inviteSelected.length }}）
+          </n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 群设置 -->
+    <n-modal v-model:show="settingsVisible" preset="card" title="群设置" class="w-[440px]">
+      <div class="space-y-4">
+        <div v-if="isOwner">
+          <label class="mb-1.5 block text-xs font-medium text-muted">群名称</label>
+          <n-input v-model:value="groupForm.name" placeholder="请输入群名称" />
+        </div>
+        <div v-if="isOwner">
+          <label class="mb-1.5 block text-xs font-medium text-muted">群公告</label>
+          <n-input v-model:value="groupForm.notice" type="textarea" :rows="2" placeholder="请输入群公告" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-medium text-muted">我的群昵称</label>
+          <n-input v-model:value="groupForm.remarkNickName" placeholder="我在群内显示的名称" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-xs font-medium text-muted">群备注</label>
+          <n-input v-model:value="groupForm.remarkGroupName" placeholder="我对这个群的备注" />
+        </div>
+        <div class="border-t border-line pt-3">
+          <div class="mb-2 text-xs font-medium text-muted">群操作</div>
+          <n-popconfirm
+            v-if="isOwner"
+            :show-icon="false"
+            positive-text="确认解散"
+            negative-text="取消"
+            @positive-click="leaveGroup('dissolve')"
+          >
+            <template #trigger>
+              <n-button size="small" type="error" quaternary :loading="leavingGroup">
+                <span class="i-lucide-trash-2 mr-1" />
+                解散群聊
+              </n-button>
+            </template>
+            解散后所有成员将无法继续聊天，确认解散？
+          </n-popconfirm>
+          <n-popconfirm
+            v-else
+            :show-icon="false"
+            positive-text="确认退出"
+            negative-text="取消"
+            @positive-click="leaveGroup('quit')"
+          >
+            <template #trigger>
+              <n-button size="small" quaternary :loading="leavingGroup">
+                <span class="i-lucide-log-out mr-1" />
+                退出群聊
+              </n-button>
+            </template>
+            退出后将不再收到该群消息，确认退出？
+          </n-popconfirm>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <n-button size="small" @click="settingsVisible = false">取消</n-button>
+          <n-button size="small" type="primary" :loading="savingGroup" @click="saveSettings">保存</n-button>
         </div>
       </template>
     </n-modal>

@@ -1,6 +1,8 @@
 import type {
   FriendRequestVO,
   FriendVO,
+  GroupInviteDTO,
+  GroupMemberVO,
   GroupNewDTO,
   GroupVO,
   LoginDTO,
@@ -14,6 +16,7 @@ import {
   findMockFriend,
   mockDelay,
   mockFriends,
+  mockGroupMemberIds,
   mockGroupMessages,
   mockGroups,
   mockOnlineIds,
@@ -164,10 +167,27 @@ export const mockApi = {
       mockGroupMessages[group.id] = []
       return mockDelay(group, 320)
     },
+    invite: (dto: GroupInviteDTO): Promise<unknown> =>
+      mockDelay({ groupId: dto.groupId, friendIds: dto.friendIds }),
     list: (): Promise<GroupVO[]> => mockDelay([...mockGroups]),
     find: (groupId: string): Promise<GroupVO | null> =>
       mockDelay(mockGroups.find((group) => group.id === groupId) || null),
-    edit: (): Promise<unknown> => mockDelay({ success: true }),
+    members: (groupId: string): Promise<GroupMemberVO[]> => {
+      const group = mockGroups.find((item) => item.id === groupId)
+      const ids = new Set<string>([group?.ownerId || mockSelf.id, mockSelf.id])
+      for (const id of mockGroupMemberIds[groupId] || []) ids.add(id)
+      const members: GroupMemberVO[] = [...ids].map((id) => ({
+        userId: id,
+        showNickName: mockUserName(id),
+        online: mockOnlineIds.has(id)
+      }))
+      return mockDelay(members)
+    },
+    edit: (dto: Partial<GroupVO> & { id: string }): Promise<GroupVO> => {
+      const group = mockGroups.find((item) => item.id === dto.id)
+      if (group) Object.assign(group, dto)
+      return mockDelay(group || (dto as GroupVO))
+    },
     quit: (): Promise<unknown> => mockDelay({ success: true }),
     dissolve: (groupId: string): Promise<unknown> => {
       const index = mockGroups.findIndex((group) => group.id === groupId)

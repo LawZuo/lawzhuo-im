@@ -80,7 +80,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         sendMessage.setRecvId(vo.getRecvId());
         sendMessage.setData(vo);
         imClient.sendPrivateMessage(sendMessage);
-        log.info("撤回私聊消息，发送id:{},接收id:{}，内容:{}", message.getSendId(), message.getRecvId(),
+        log.info("推送私聊消息，发送id:{},接收id:{}，内容:{}", message.getSendId(), message.getRecvId(),
                 message.getContent());
         return vo;
     }

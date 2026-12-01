@@ -6,6 +6,7 @@ import { ImSocketClient, type ForceLogoutData, type FriendStatusData } from '@/s
 import type {
   FriendRequestVO,
   FriendVO,
+  GroupMemberVO,
   GroupVO,
   PrivateMessageVO,
   UserVO
@@ -94,6 +95,8 @@ export const useAppStore = defineStore('app', () => {
   const currentUser = ref<UserVO | null>(null)
   const friends = ref<FriendVO[]>([])
   const groups = ref<GroupVO[]>([])
+  // 当前打开群的成员列表（GET /group/members）
+  const groupMembers = ref<GroupMemberVO[]>([])
   const requests = ref<FriendRequestVO[]>([])
   // 收到的好友申请：后端 requestList 只返回「我发出的」，收到的只能靠 WS cmd=5 推送维护
   const incomingRequests = ref<FriendRequestVO[]>([])
@@ -469,6 +472,7 @@ export const useAppStore = defineStore('app', () => {
     currentUser.value = null
     friends.value = []
     groups.value = []
+    groupMembers.value = []
     requests.value = []
     incomingRequests.value = []
     conversations.value = []
@@ -584,6 +588,52 @@ export const useAppStore = defineStore('app', () => {
     return group
   }
 
+  /** 加载群成员（已退出的成员不展示），version=0 拉全量。 */
+  async function loadGroupMembers(groupId: string, version = 0) {
+    const list = await api.group.members(groupId, version)
+    groupMembers.value = list.filter((member) => !member.quit)
+  }
+
+  /** 邀请好友进群，成功后刷新成员列表。 */
+  async function inviteGroupMembers(groupId: string, friendIds: string[]) {
+    await api.group.invite({ groupId, friendIds })
+    await loadGroupMembers(groupId)
+  }
+
+  /** 修改群信息：后端返回最新的群资料，同步本地群列表与会话标题。 */
+  async function updateGroup(dto: Partial<GroupVO> & { id: string }) {
+    const updated = await api.group.edit(dto)
+    groups.value = groups.value.map((item) => (item.id === updated.id ? updated : item))
+    const conversation = conversations.value.find((item) => item.id === updated.id && item.kind === 'group')
+    if (conversation) {
+      conversation.name = updated.showGroupName || updated.name
+      conversation.pinned = Boolean(updated.isTop)
+    }
+    return updated
+  }
+
+  /** 本地移除某个群（退出/解散后调用），并清理会话与成员状态。 */
+  function removeGroupLocally(groupId: string) {
+    groups.value = groups.value.filter((item) => item.id !== groupId)
+    conversations.value = conversations.value.filter(
+      (item) => !(item.kind === 'group' && item.id === groupId)
+    )
+    delete messages.value[groupId]
+    if (activeId.value === groupId) activeId.value = ''
+    groupMembers.value = []
+    sortConversations()
+  }
+
+  async function quitGroup(groupId: string) {
+    await api.group.quit(groupId)
+    removeGroupLocally(groupId)
+  }
+
+  async function dissolveGroup(groupId: string) {
+    await api.group.dissolve(groupId)
+    removeGroupLocally(groupId)
+  }
+
   return {
     // 外观
     brandColor,
@@ -598,6 +648,7 @@ export const useAppStore = defineStore('app', () => {
     currentUser,
     friends,
     groups,
+    groupMembers,
     requests,
     incomingRequests,
     pendingIncomingRequests,
@@ -629,6 +680,11 @@ export const useAppStore = defineStore('app', () => {
     sendFriendRequest,
     handleFriendRequest,
     createGroup,
+    loadGroupMembers,
+    inviteGroupMembers,
+    updateGroup,
+    quitGroup,
+    dissolveGroup,
     refreshFriends,
     refreshGroups,
     refreshRequests

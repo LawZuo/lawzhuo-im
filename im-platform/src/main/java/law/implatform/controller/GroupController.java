@@ -6,6 +6,7 @@ import law.imcommon.util.R;
 import law.implatform.annotation.RepeatSubmit;
 import law.implatform.model.dto.GroupInviteDTO;
 import law.implatform.model.dto.GroupNewDTO;
+import law.implatform.model.vo.GroupMemberVO;
 import law.implatform.model.vo.GroupVO;
 import law.implatform.service.GroupService;
 import lombok.RequiredArgsConstructor;
@@ -82,5 +83,14 @@ public class GroupController {
     @GetMapping("/list")
     public R<List<GroupVO>> findGroups(@RequestParam(defaultValue = "0") Long version) {
         return R.success(groupService.findGroups(version));
+    }
+
+    /**
+     * 查询群聊成员
+     */
+    @GetMapping("/members/{groupId}")
+    public R<List<GroupMemberVO>> findGroupMembers(@NotNull(message = "群聊id不能为空") @PathVariable Long groupId,
+                                                        @RequestParam(defaultValue = "0") Long version) {
+        return R.success(groupService.findGroupMembers(groupId, version));
     }
 }
