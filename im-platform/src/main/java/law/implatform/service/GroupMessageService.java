@@ -17,4 +17,7 @@ public interface GroupMessageService extends IService<GroupMessage> {
 
     // 拉取离线消息 消息起始id
     List<GroupMessageVO> loadOffineMessage(Long minId);
+
+    // 消息已读,同步其他终端，清空未读数量
+    void readedMessage(Long groupId, Long messageId);
 }

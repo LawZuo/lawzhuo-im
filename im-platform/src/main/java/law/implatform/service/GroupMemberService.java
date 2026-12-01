@@ -47,7 +47,7 @@ public interface GroupMemberService extends IService<GroupMember> {
      * @param minQuitTime 退群时间
      * @return 成员列表
      */
-    public List<GroupMember> findQuitMembers(Long userId, Date minQuitTime);
+    List<GroupMember> findQuitMembers(Long userId, Date minQuitTime);
 
     /**
      * 根据群里ID查询群聊成员
