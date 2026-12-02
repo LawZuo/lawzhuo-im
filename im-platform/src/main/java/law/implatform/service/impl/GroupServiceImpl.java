@@ -73,6 +73,7 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
     }
 
     @RedisLock(prefixKey = RedisKey.IM_LOCK_GROUP_ENTER, key = "#dto.getGroupId()")
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void invite(GroupInviteDTO dto) {
         // 1. 获取用户信息
@@ -83,7 +84,7 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
 
         // 3. 判断用户是否在群里
         GroupMember groupMember = groupMemberService.findByGroupAndUserId(dto.getGroupId(), session.getUserId());
-        if (Objects.isNull(groupMember)) {
+        if (Objects.isNull(groupMember) || !groupMember.getQuit()) {
             throw new GlobalException("您不在群聊中,邀请失败");
         }
 
@@ -115,7 +116,10 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
             return member;
         }).toList();
         if (!members.isEmpty()) {
-            groupMemberService.saveOrUpdateBatch(group.getId(), groupMembers);
+            boolean batch = groupMemberService.saveOrUpdateBatch(group.getId(), members);
+            if (!batch) {
+                throw new GlobalException("邀请失败");
+            }
         }
 
         // 7. 推送同步消息给被邀请人
@@ -255,14 +259,92 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
         groupMemberService.updateById(member);
         // 群主有权修改群基本信息
         if (group.getOwnerId().equals(session.getUserId())) {
-            group.setHeadImage(vo.getHeadImage());
-            group.setHeadImageThumb(vo.getHeadImageThumb());
-            group.setName(vo.getName());
-            group.setNotice(vo.getNotice());
-            this.updateById(group);
+            // 群名、公告由各自的接口更新，个人设置提交不能覆盖它们。
+            if (vo.getHeadImage() != null || vo.getHeadImageThumb() != null) {
+                Group avatarUpdate = new Group();
+                avatarUpdate.setId(group.getId());
+                avatarUpdate.setHeadImage(vo.getHeadImage());
+                avatarUpdate.setHeadImageThumb(vo.getHeadImageThumb());
+                this.updateById(avatarUpdate);
+                if (vo.getHeadImage() != null) group.setHeadImage(vo.getHeadImage());
+                if (vo.getHeadImageThumb() != null) group.setHeadImageThumb(vo.getHeadImageThumb());
+            }
         }
         log.info("修改群聊，群聊id:{},群聊名称:{}", group.getId(), group.getName());
         return convert(group, member);
+    }
+
+    @CacheEvict(key = "#vo.getId()")
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public void editGroupName(GroupVO vo) {
+        if (vo.getId() == null) {
+            throw new GlobalException("群ID不能为空");
+        }
+        if (StrUtil.isBlank(vo.getName()) || vo.getName().trim().length() > 64) {
+            throw new GlobalException("群名称不能为空且不能超过64个字符");
+        }
+        String name = vo.getName().trim();
+        log.info("更新群名");
+        UserSession session = SecurityUtils.getSession();
+        // 校验是不是群主，只有群主能改信息
+        Group group = this.getAndCheckById(vo.getId());
+        String oldName = group.getName();
+
+        List<Long> memberIds = groupMemberService.findUserIdsByGroupId(vo.getId());
+        if (!memberIds.contains(session.getUserId())) {
+            throw new GlobalException("您不是群聊的成员");
+        }
+
+        if (!group.getOwnerId().equals(session.getUserId())) {
+            throw new GlobalException("只有群主才能修改群名");
+        }
+        if (Objects.equals(oldName, name)) {
+            return;
+        }
+        if (!this.update(Wrappers.<Group>lambdaUpdate().eq(Group::getId, group.getId()).set(Group::getName, name))) {
+            throw new GlobalException("群名称更新失败");
+        }
+        log.info("修改群名，群聊id:{}, 修改前：{}, 修改后:{}", group.getId(), oldName, name);
+
+        String content = String.format("%s 修改了群名：%s", session.getNickName(), name);
+        this.sendTipMessage(vo.getId(), memberIds, content);
+    }
+
+    @CacheEvict(key = "#vo.getId()")
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public void editGroupNotice(GroupVO vo) {
+        if (vo.getId() == null) {
+            throw new GlobalException("群ID不能为空");
+        }
+        if (vo.getNotice() == null || vo.getNotice().length() > 1024) {
+            throw new GlobalException("群公告必须提供且不能超过1024个字符");
+        }
+        log.info("更新公告");
+        UserSession session = SecurityUtils.getSession();
+        // 校验是不是群主，只有群主能改信息
+        Group group = this.getAndCheckById(vo.getId());
+        String oldNotice = group.getNotice();
+
+        List<Long> memberIds = groupMemberService.findUserIdsByGroupId(vo.getId());
+        if (!memberIds.contains(session.getUserId())) {
+            throw new GlobalException("您不是群聊的成员");
+        }
+
+        if (!group.getOwnerId().equals(session.getUserId())) {
+            throw new GlobalException("只有群主才能修改群公告");
+        }
+        if (Objects.equals(oldNotice, vo.getNotice())) {
+            return;
+        }
+        if (!this.update(Wrappers.<Group>lambdaUpdate().eq(Group::getId, group.getId()).set(Group::getNotice, vo.getNotice()))) {
+            throw new GlobalException("群公告更新失败");
+        }
+        log.info("修改群公告，群聊id:{}, 修改前：{}, 修改后:{}", group.getId(), oldNotice, vo.getNotice());
+
+        String content = String.format("%s 更新了群公告：%s", session.getNickName(), vo.getNotice());
+        this.sendTipMessage(vo.getId(), memberIds, content);
     }
 
     @Override

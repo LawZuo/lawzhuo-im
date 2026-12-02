@@ -3,6 +3,7 @@ package law.implatform.controller;
 import jakarta.validation.Valid;
 import law.imcommon.util.R;
 import law.implatform.model.dto.GroupMessageDTO;
+import law.implatform.model.dto.GroupMessageHistoryDTO;
 import law.implatform.model.vo.GroupMessageVO;
 import law.implatform.service.GroupMessageService;
 import lombok.RequiredArgsConstructor;
@@ -38,5 +39,18 @@ public class GroupMessageController {
     public R readedMessage(@RequestParam Long groupId,@RequestParam(required = false) Long messageId) {
         groupMessageService.readedMessage(groupId,messageId);
         return R.success();
+    }
+
+    // 获取已读用户id 获取消息已读用户列表
+    @GetMapping("/findReadedUsers")
+    public R<List<Long>> findReadedUsers(@RequestParam Long groupId,
+                                              @RequestParam Long messageId) {
+        return R.success(groupMessageService.findReadedUsers(groupId, messageId));
+    }
+
+    // 查询历史消息
+    @PostMapping("/history")
+    public R loadHistoryMessage(@Valid @RequestBody GroupMessageHistoryDTO dto) {
+        return R.success(groupMessageService.loadHistoryMessage(dto));
     }
 }

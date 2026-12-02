@@ -1,4 +1,6 @@
 import type {
+  GroupMessageVO,
+  GroupMessageHistoryDTO,
   FriendRequestVO,
   FriendVO,
   GroupInviteDTO,
@@ -40,6 +42,14 @@ interface GroupMessagePayload {
 }
 
 const stranger: UserVO = mockStranger
+
+function groupMessages(groupId: string): GroupMessageVO[] {
+  return (mockGroupMessages[groupId] || []).map((item, index) => ({
+    ...item, groupId, seqNo: item.seqNo || String(index + 1), sendNickName: mockUserName(item.sendId || '')
+  }))
+}
+
+const mockReadPositions = new Map<string, string>()
 
 export const mockApi = {
   auth: {
@@ -154,6 +164,29 @@ export const mockApi = {
       )
   },
   group: {
+    loadOffline: (minId: string | number): Promise<GroupMessageVO[]> =>
+      mockDelay(Object.keys(mockGroupMessages).flatMap(groupMessages).filter((item) => BigInt(item.id!) > BigInt(minId))),
+    readed: (groupId: string, messageId?: string): Promise<unknown> => {
+      const list = groupMessages(groupId)
+      const position = messageId || list.at(-1)?.id || '0'
+      const previous = mockReadPositions.get(groupId) || '0'
+      if (BigInt(position) > BigInt(previous)) mockReadPositions.set(groupId, position)
+      return mockDelay(null)
+    },
+    findReadedUsers: (groupId: string, messageId: string): Promise<string[]> => {
+      const item = groupMessages(groupId).find((item) => item.id === messageId)
+      const read = BigInt(mockReadPositions.get(groupId) || '0') >= BigInt(messageId)
+      return mockDelay(read && item?.sendId !== mockSelf.id ? [mockSelf.id] : [])
+    },
+    history: (dto: GroupMessageHistoryDTO): Promise<GroupMessageVO[]> => {
+      const list = groupMessages(dto.groupId).filter((item) => {
+        if (dto.localIds?.length) return Boolean(item.localId && dto.localIds.includes(item.localId))
+        if (dto.seqNos?.length) return dto.seqNos.includes(item.seqNo!)
+        return (!dto.minSeqNo || BigInt(item.seqNo!) >= BigInt(dto.minSeqNo))
+          && (!dto.maxSeqNo || BigInt(dto.maxSeqNo) <= 0n || BigInt(item.seqNo!) <= BigInt(dto.maxSeqNo))
+      })
+      return mockDelay(list.slice(0, 100))
+    },
     create: (dto: GroupNewDTO): Promise<GroupVO> => {
       const name = dto.userIds.map((id) => mockUserName(id)).join('、').slice(0, 32)
       const group: GroupVO = {
@@ -183,9 +216,30 @@ export const mockApi = {
       }))
       return mockDelay(members)
     },
+    editName: (dto: Pick<GroupVO, 'id' | 'name'>): Promise<null> => {
+      const group = mockGroups.find((item) => item.id === dto.id)
+      if (!group) throw new Error('群聊不存在')
+      if (group.ownerId !== mockSelf.id) throw new Error('只有群主才能修改群名')
+      if (!dto.name.trim() || dto.name.trim().length > 64) throw new Error('群名称不能为空且不能超过64个字符')
+      group.name = dto.name.trim()
+      group.showGroupName = group.remarkGroupName?.trim() ? group.remarkGroupName : group.name
+      return mockDelay(null)
+    },
+    editNotice: (dto: Pick<GroupVO, 'id'> & { notice: string }): Promise<null> => {
+      const group = mockGroups.find((item) => item.id === dto.id)
+      if (!group) throw new Error('群聊不存在')
+      if (group.ownerId !== mockSelf.id) throw new Error('只有群主才能修改群公告')
+      if (dto.notice.length > 1024) throw new Error('群公告不能超过1024个字符')
+      group.notice = dto.notice
+      return mockDelay(null)
+    },
     edit: (dto: Partial<GroupVO> & { id: string }): Promise<GroupVO> => {
       const group = mockGroups.find((item) => item.id === dto.id)
-      if (group) Object.assign(group, dto)
+      if (group) {
+        if (dto.remarkNickName !== undefined) group.remarkNickName = dto.remarkNickName
+        if (dto.remarkGroupName !== undefined) group.remarkGroupName = dto.remarkGroupName
+        group.showGroupName = group.remarkGroupName?.trim() ? group.remarkGroupName : group.name
+      }
       return mockDelay(group || (dto as GroupVO))
     },
     quit: (): Promise<unknown> => mockDelay({ success: true }),
@@ -194,12 +248,15 @@ export const mockApi = {
       if (index >= 0) mockGroups.splice(index, 1)
       return mockDelay({ success: true })
     },
-    sendMessage: (dto: GroupMessagePayload): Promise<PrivateMessageVO> => {
-      const message: PrivateMessageVO = {
+    sendMessage: (dto: GroupMessagePayload): Promise<GroupMessageVO> => {
+      const message: GroupMessageVO = {
         id: nextLocalId(),
         localId: dto.localId,
         sendId: mockSelf.id,
-        recvId: dto.groupId,
+        groupId: dto.groupId,
+        seqNo: String((mockGroupMessages[dto.groupId]?.length || 0) + 1),
+        receipt: dto.receipt,
+        readedCount: 0,
         content: dto.content,
         type: dto.type,
         status: 1,

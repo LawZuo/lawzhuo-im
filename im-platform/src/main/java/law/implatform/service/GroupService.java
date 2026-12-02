@@ -16,6 +16,12 @@ public interface GroupService {
     // 修改群信息
     GroupVO updateGroup(GroupVO groupVO);
 
+    // 修改群名
+    void editGroupName(GroupVO groupVO);
+
+    // 更新公告
+    void editGroupNotice(GroupVO groupVO);
+
     // 解散群聊
     void deleteGroup(Long groupId);
 

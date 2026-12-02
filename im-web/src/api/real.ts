@@ -5,6 +5,7 @@ import type {
   GroupInviteDTO,
   GroupMemberVO,
   GroupMessageVO,
+  GroupMessageHistoryDTO,
   GroupNewDTO,
   GroupVO,
   LoginDTO,
@@ -17,7 +18,7 @@ import type {
 
 export interface OnlineTerminalVO {
   userId: string
-  terminals: number[]
+  terminals: Array<number | 'WEB' | 'APP' | 'PC' | 'UNKNOW'>
 }
 
 export const realApi = {
@@ -51,13 +52,25 @@ export const realApi = {
       httpGet<PrivateMessageVO[]>('/message/private/loadOfflineMessage', { minId })
   },
   group: {
+    loadOffline: (minId: string | number) =>
+      httpGet<GroupMessageVO[]>('/group/message/loadOfflineMessage', { minId }),
+    readed: (groupId: string, messageId?: string) => {
+      const query = new URLSearchParams({ groupId })
+      if (messageId !== undefined) query.set('messageId', messageId)
+      return httpPut<unknown>(`/group/message/readed?${query}`)
+    },
+    findReadedUsers: async (groupId: string, messageId: string): Promise<string[]> =>
+      (await httpGet<Array<string | number>>('/group/message/findReadedUsers', { groupId, messageId })).map(String),
+    history: (dto: GroupMessageHistoryDTO) => httpPost<GroupMessageVO[]>('/group/message/history', dto),
     create: (dto: GroupNewDTO) => httpPost<GroupVO>('/group/new', dto),
     invite: (dto: GroupInviteDTO) => httpPost<unknown>('/group/invite', dto),
     list: (version = 0) => httpGet<GroupVO[]>('/group/list', { version }),
     find: (groupId: string) => httpGet<GroupVO | null>(`/group/find/${encodeURIComponent(groupId)}`),
     members: (groupId: string, version = 0) =>
       httpGet<GroupMemberVO[]>(`/group/members/${encodeURIComponent(groupId)}`, { version }),
-    // 后端接收 GroupVO：群主可改群名/公告/头像，成员可改自己的群昵称与群备注
+    editName: (dto: Pick<GroupVO, 'id' | 'name'>) => httpPost<null>('/group/edit/name', dto),
+    editNotice: (dto: Pick<GroupVO, 'id'> & { notice: string }) => httpPost<null>('/group/edit/notice', dto),
+    // 个人群昵称、群备注与头像；群名、公告使用各自的接口。
     edit: (dto: Partial<GroupVO> & { id: string }) => httpPost<GroupVO>('/group/edit', dto),
     quit: (groupId: string) => httpDelete<unknown>(`/group/quit/${encodeURIComponent(groupId)}`),
     dissolve: (groupId: string) => httpDelete<unknown>(`/group/delete/${encodeURIComponent(groupId)}`),

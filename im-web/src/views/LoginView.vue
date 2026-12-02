@@ -80,32 +80,15 @@ async function register() {
         <span class="text-xl font-bold tracking-tight">LawIM</span>
       </div>
 
-      <div class="max-w-[520px]">
-        <div class="mb-7 inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand/10 px-3 py-1.5 text-xs font-medium text-brand">
+      <div class="max-w-[600px]">
+        <div class="mb-8 inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand/10 px-3.5 py-1.5 text-xs font-medium text-brand">
           <span class="h-1.5 w-1.5 rounded-full bg-brand" />
           为高效协作而生的即时通信
         </div>
-        <h1 class="m-0 text-[46px] font-bold leading-[1.18] tracking-tight">
+        <h1 class="m-0 text-[64px] font-bold leading-[1.16] tracking-tight">
           让每一次沟通<br>
           <span class="text-brand">都清晰可达</span>
         </h1>
-        <p class="mt-6 max-w-[440px] text-[15px] leading-7 text-muted">
-          消息、好友、群聊与实时状态一站式整合。基于 im-platform 与 im-server 接口构建，支持主题定制、暗黑模式与字号调节。
-        </p>
-        <div class="mt-10 flex gap-8">
-          <div>
-            <div class="text-2xl font-bold">24</div>
-            <div class="mt-1 text-xs text-muted">平台接口</div>
-          </div>
-          <div>
-            <div class="text-2xl font-bold">6</div>
-            <div class="mt-1 text-xs text-muted">WebSocket 指令</div>
-          </div>
-          <div>
-            <div class="text-2xl font-bold">PC</div>
-            <div class="mt-1 text-xs text-muted">桌面端体验</div>
-          </div>
-        </div>
       </div>
 
       <p class="m-0 text-xs text-muted">© 2026 LawIM · Powered by Vue 3 + Vite</p>

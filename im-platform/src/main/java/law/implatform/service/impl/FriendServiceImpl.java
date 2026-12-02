@@ -59,7 +59,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
 
     @Override
     public void sendOnlineStatus(Long userId, Integer terminal) {
-        // TODO 推送在线状态给所有好友
+        // 推送在线状态给所有好友
         log.info("【im-platform】Friend, 收到用户状态: userId: {}, 终端: {}", userId, terminal);
         List<Long> friendIds = loadAllFriendIds(userId);
         UserOnlineVO vo = new UserOnlineVO();

@@ -51,6 +51,26 @@ public class GroupController {
         return R.success(groupService.updateGroup(groupVO));
     }
 
+    // 更换群名
+    @RepeatSubmit
+    @PostMapping("/edit/name")
+    public R<Void> editGroupName(
+            @Valid @RequestBody GroupVO groupVO
+    ) {
+        groupService.editGroupName(groupVO);
+        return R.success();
+    }
+
+    // 更新群公告
+    @RepeatSubmit
+    @PostMapping("/edit/notice")
+    public R<Void> editGroupNotice(
+            @Valid @RequestBody GroupVO groupVO
+    ) {
+        groupService.editGroupNotice(groupVO);
+        return R.success();
+    }
+
     // 解散群聊
     @RepeatSubmit
     @DeleteMapping("/delete/{groupId}")

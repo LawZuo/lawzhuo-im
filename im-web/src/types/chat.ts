@@ -25,6 +25,10 @@ export interface ChatMessage {
   sendTime: number
   renderAs?: 'text' | 'tip' | 'system'
   localId?: string
+  seqNo?: string
+  receipt?: boolean
+  receiptOk?: boolean
+  readedCount?: number
 }
 
 export type AppTab = 'chats' | 'contacts' | 'groups' | 'settings'

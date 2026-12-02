@@ -131,6 +131,14 @@ export interface GroupVO {
   version?: number
 }
 
+export interface GroupMessageHistoryDTO {
+  groupId: string
+  localIds?: string[]
+  seqNos?: string[]
+  minSeqNo?: string
+  maxSeqNo?: string
+}
+
 export interface GroupMessageVO {
   id?: string
   localId?: string
@@ -141,6 +149,12 @@ export interface GroupMessageVO {
   content?: string
   type?: number
   sendTime?: number
+  status?: number
+  receipt?: boolean
+  receiptOk?: boolean
+  readedCount?: number
+  atUserIds?: string[]
+  deleted?: boolean
 }
 
 export interface IMSendInfo<T = unknown> {

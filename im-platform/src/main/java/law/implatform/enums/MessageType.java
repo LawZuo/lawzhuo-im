@@ -22,6 +22,8 @@ public enum MessageType {
     TEXT(0, "文字消息"),
     TIP_TEXT(21,"文字提示"),
     RECALL(10, "撤回"),
+    READED(11, "已读"),
+    RECEIPT(12, "消息已读回执"),
 
     FRIEND_NEW(80, "新增好友"),
     FRIEND_DEL(81, "删除好友"),

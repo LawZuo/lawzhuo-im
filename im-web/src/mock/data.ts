@@ -1,4 +1,4 @@
-import type { FriendRequestVO, FriendVO, GroupVO, PrivateMessageVO, UserVO } from '@/types/api'
+import type { FriendRequestVO, FriendVO, GroupVO, GroupMessageVO, PrivateMessageVO, UserVO } from '@/types/api'
 
 const now = Date.now()
 const minute = 60_000
@@ -108,7 +108,7 @@ export const mockPrivateMessages: PrivateMessageVO[] = [
   text('54001', '2005', '1001', '会议纪要已经归档。', 7200)
 ]
 
-export const mockGroupMessages: Record<string, PrivateMessageVO[]> = {
+export const mockGroupMessages: Record<string, GroupMessageVO[]> = {
   '3001': [
     text('60001', '1001', '3001', '大家好，本周的评审材料我放到共享盘了。', 240),
     text('60002', '2001', '3001', '收到，我下午看。', 236),

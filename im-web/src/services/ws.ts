@@ -1,4 +1,5 @@
 import type { GroupMessageVO, IMSendInfo, PrivateMessageVO } from '@/types/api'
+import { normalizeTerminal } from '@/utils/presence'
 
 export interface ForceLogoutData {
   type: number
@@ -140,11 +141,15 @@ export class ImSocketClient {
       case 3: {
         const message = data as unknown as PrivateMessageVO
         if (!message) break
-        if (message.type === 82) {
+        if (Number(message.type) === 82) {
           try {
-            const status = JSON.parse(message.content) as FriendStatusData
-            status.userId = String(status.userId)
-            this.callbacks.onFriendStatus?.(status)
+            const payload = JSON.parse(message.content) as Record<string, unknown> | null
+            if (!payload || typeof payload.online !== 'boolean') break
+            const terminal = normalizeTerminal(payload.terminal)
+            // content 由 Fastjson 编码，内嵌 Long 可能是数字；外层 sendId 已按字符串序列化。
+            const userId = message.sendId == null ? payload.userId : message.sendId
+            if (terminal === null || userId == null || (typeof userId === 'number' && !Number.isSafeInteger(userId))) break
+            this.callbacks.onFriendStatus?.({ userId: String(userId), terminal, online: payload.online })
           } catch {
             // 状态帧内容非法时忽略
           }

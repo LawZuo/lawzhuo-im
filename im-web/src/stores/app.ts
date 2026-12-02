@@ -1,12 +1,14 @@
 import { computed, ref, watch } from 'vue'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { api, clearToken, getToken, setToken, USE_MOCK } from '@/api'
-import { mockGroupMessages, mockOnlineIds, mockUserProfiles } from '@/mock/data'
+import { mockUserProfiles } from '@/mock/data'
 import { ImSocketClient, type ForceLogoutData, type FriendStatusData } from '@/services/ws'
 import type {
   FriendRequestVO,
   FriendVO,
   GroupMemberVO,
+  GroupMessageVO,
+  GroupMessageHistoryDTO,
   GroupVO,
   PrivateMessageVO,
   UserVO
@@ -14,6 +16,7 @@ import type {
 import type { AppTab, ChatMessage, Conversation, ThemePreset } from '@/types/chat'
 import { applyBrandColor } from '@/utils/color'
 import { nextLocalId, randomDeviceId } from '@/utils/id'
+import { normalizeTerminal } from '@/utils/presence'
 
 const THEME_COLOR_KEY = 'im-web-theme-color'
 const DARK_KEY = 'im-web-dark'
@@ -102,7 +105,8 @@ export const useAppStore = defineStore('app', () => {
   const incomingRequests = ref<FriendRequestVO[]>([])
   const conversations = ref<Conversation[]>([])
   const messages = ref<Record<string, ChatMessage[]>>({})
-  const onlineIds = ref<string[]>([])
+  const onlineTerminals = ref<Record<string, number[]>>({})
+  const onlineIds = computed(() => Object.keys(onlineTerminals.value).filter((id) => onlineTerminals.value[id].length > 0))
   const userCards = ref<Record<string, UserVO>>({})
   const activeId = ref<string>('')
   const activeTab = ref<AppTab>('chats')
@@ -111,6 +115,11 @@ export const useAppStore = defineStore('app', () => {
   const connectionNotice = ref<string>('')
 
   let socket: ImSocketClient | null = null
+  let groupOfflineMinId = '0'
+  const groupReadPositions = new Map<string, string>()
+  let presenceRequestVersion = 0
+  let presenceRevision = 0
+  const terminalRevisions = new Map<string, number>()
 
   const activeConversation = computed(() =>
     conversations.value.find((conversation) => conversation.id === activeId.value) || null
@@ -143,7 +152,10 @@ export const useAppStore = defineStore('app', () => {
   function rememberUsers(users: UserVO[]) {
     const cards = { ...userCards.value }
     for (const user of users) {
-      if (user?.id) cards[String(user.id)] = user
+      if (user?.id) {
+        const id = String(user.id)
+        cards[id] = Object.hasOwn(onlineTerminals.value, id) ? { ...user, online: isOnline(id) } : user
+      }
     }
     userCards.value = cards
   }
@@ -164,12 +176,23 @@ export const useAppStore = defineStore('app', () => {
     })
   }
 
+  function syncGroupUnread(groupId: string) {
+    const conversation = conversations.value.find((item) => item.id === groupId && item.kind === 'group')
+    if (!conversation) return
+    // 群消息以已读状态为准；列表重建、重复补拉都能恢复同一个计数。
+    conversation.unread = (messages.value[groupId] || []).filter((item) =>
+      item.direction === 'in' && item.status !== 3 && item.type >= 0 && item.type < 10 && item.renderAs === 'text'
+    ).length
+  }
+
   function updateConversationLast(chat: ChatMessage, incoming: boolean) {
     const conversation = conversations.value.find((item) => item.id === chat.conversationId)
     if (!conversation) return
-    conversation.lastMessage = chat.renderAs === 'text' ? chat.content : `[${chat.type === 82 ? '状态' : '提示'}] ${chat.content}`
-    conversation.lastTime = chat.sendTime
-    if (incoming && activeId.value !== chat.conversationId) {
+    if (!conversation.lastTime || chat.sendTime >= conversation.lastTime) {
+      conversation.lastMessage = chat.renderAs === 'text' ? chat.content : `[${chat.type === 82 ? '状态' : '提示'}] ${chat.content}`
+      conversation.lastTime = chat.sendTime
+    }
+    if (incoming && (activeId.value !== chat.conversationId || activeTab.value !== 'chats' || document.visibilityState === 'hidden')) {
       conversation.unread += 1
     }
     sortConversations()
@@ -180,11 +203,18 @@ export const useAppStore = defineStore('app', () => {
     const index = list.findIndex(
       (item) => item.id === chat.id || (chat.localId && item.localId === chat.localId)
     )
-    if (index >= 0) list[index] = { ...list[index], ...chat }
-    else list.push(chat)
+    if (index >= 0) {
+      const previous = list[index]
+      list[index] = {
+        ...previous, ...chat,
+        status: previous.status === 3 && chat.status === 1 ? 3 : chat.status,
+        readedCount: previous.readedCount == null && chat.readedCount == null ? undefined : Math.max(previous.readedCount || 0, chat.readedCount || 0),
+        receiptOk: previous.receiptOk || chat.receiptOk
+      }
+    } else list.push(chat)
     list.sort((a, b) => a.sendTime - b.sendTime)
     messages.value = { ...messages.value, [chat.conversationId]: list }
-    updateConversationLast(chat, incoming)
+    updateConversationLast(chat, incoming && index < 0)
   }
 
   function fromVo(vo: PrivateMessageVO, conversationId: string): ChatMessage {
@@ -202,6 +232,80 @@ export const useAppStore = defineStore('app', () => {
       sendTime: Number(vo.sendTime) || Date.now(),
       renderAs: vo.type >= 20 && vo.type < 100 ? 'tip' : 'text'
     }
+  }
+
+  function fromGroupVo(vo: GroupMessageVO, groupId: string): ChatMessage {
+    return {
+      ...fromVo({ ...vo, sendId: String(vo.sendId || ''), content: vo.content || '', type: vo.type ?? 0, sendTime: vo.sendTime || 0 }, groupId),
+      senderName: vo.sendNickName || friendName(String(vo.sendId || '')),
+      seqNo: vo.seqNo == null ? undefined : String(vo.seqNo),
+      // UI 的 status=2 表示发送失败，服务端的 2 表示撤回。
+      status: vo.status === 3 ? 3 : 1,
+      renderAs: vo.deleted || vo.status === 2 || (vo.type ?? 0) >= 20 ? 'tip' : 'text',
+      content: vo.deleted ? '消息已删除' : vo.status === 2 ? '消息已撤回' : vo.content || '',
+      ...(vo.receipt == null ? {} : { receipt: vo.receipt }),
+      ...(vo.receiptOk == null ? {} : { receiptOk: vo.receiptOk }),
+      ...(vo.readedCount == null ? {} : { readedCount: vo.readedCount })
+    }
+  }
+
+  function handleGroupMessage(vo: GroupMessageVO, offline = false) {
+    if (vo.groupId == null) return
+    const groupId = String(vo.groupId)
+    if (vo.type === 11) {
+      if (String(vo.sendId) === String(currentUser.value?.id)) {
+        for (const item of messages.value[groupId] || []) {
+          if (item.direction === 'in') item.status = 3
+        }
+        syncGroupUnread(groupId)
+      }
+      return
+    }
+    if (vo.type === 12) {
+      const item = messages.value[groupId]?.find((item) => item.id === String(vo.id) || Boolean(vo.localId && item.localId === vo.localId))
+      if (item) {
+        item.readedCount = vo.readedCount ?? item.readedCount
+        item.receiptOk = vo.receiptOk ?? item.receiptOk
+      }
+      return
+    }
+    ensureConversation(groupId, 'group', friendName(groupId))
+    const incoming = String(vo.sendId) !== String(currentUser.value?.id)
+    upsertMessage(fromGroupVo(vo, groupId), incoming && (!offline || vo.status !== 3))
+    syncGroupUnread(groupId)
+  }
+
+  async function refreshGroupOffline() {
+    const userId = currentUser.value?.id
+    const list = await api.group.loadOffline(groupOfflineMinId)
+    if (!userId || currentUser.value?.id !== userId) return
+    for (const vo of list) {
+      handleGroupMessage(vo, true)
+      if (vo.id && BigInt(vo.id) > BigInt(groupOfflineMinId)) groupOfflineMinId = String(vo.id)
+    }
+  }
+
+  async function markGroupRead(groupId: string, messageId: string) {
+    if (BigInt(messageId) <= BigInt(groupReadPositions.get(groupId) || '0')) return
+    const userId = currentUser.value?.id
+    await api.group.readed(groupId, messageId)
+    if (!userId || currentUser.value?.id !== userId) return
+    const position = BigInt(messageId) > BigInt(groupReadPositions.get(groupId) || '0') ? messageId : groupReadPositions.get(groupId)!
+    groupReadPositions.set(groupId, position)
+    const list = messages.value[groupId] || []
+    for (const item of list) {
+      if (item.direction === 'in' && /^\d+$/.test(item.id) && BigInt(item.id) <= BigInt(position)) item.status = 3
+    }
+    syncGroupUnread(groupId)
+  }
+
+  async function findGroupReadedUsers(groupId: string, messageId: string) {
+    return api.group.findReadedUsers(groupId, messageId)
+  }
+
+  async function loadGroupHistory(dto: GroupMessageHistoryDTO) {
+    const list = await api.group.history(dto)
+    return list.map((vo) => fromGroupVo(vo, dto.groupId))
   }
 
   function ensureConversation(id: string, kind: 'private' | 'group', name: string, pinned = false) {
@@ -223,6 +327,46 @@ export const useAppStore = defineStore('app', () => {
     for (const friend of friends.value) {
       ensureConversation(friend.id, 'private', friend.nickName, friend.isTop)
     }
+    await refreshFriendPresence().catch(() => undefined)
+  }
+
+  function setUserTerminals(id: string, terminals: number[]) {
+    onlineTerminals.value[id] = [...new Set(terminals)]
+    const online = terminals.length > 0
+    const conversation = conversations.value.find((item) => item.id === id && item.kind === 'private')
+    if (conversation) conversation.online = online
+    const card = userCards.value[id]
+    if (card) card.online = online
+    for (const member of groupMembers.value) {
+      if (String(member.userId) === id) member.online = online
+    }
+  }
+
+  async function refreshFriendPresence() {
+    const version = ++presenceRequestVersion
+    const revision = presenceRevision
+    const userId = currentUser.value?.id
+    const ids = friends.value.map((friend) => String(friend.id))
+    const friendIds = new Set(ids)
+    for (const id of Object.keys(onlineTerminals.value)) {
+      if (!friendIds.has(id)) setUserTerminals(id, [])
+    }
+    if (!ids.length) return
+    const list = await api.user.onlineTerminals(ids)
+    if (version !== presenceRequestVersion || !userId || currentUser.value?.id !== userId) return
+    const snapshot = new Map(list.map((item) => [String(item.userId), item.terminals]))
+    for (const id of ids) {
+      if (!isFriend(id)) continue
+      const terminals = new Set((snapshot.get(id) || []).map(normalizeTerminal).filter((item): item is number => item !== null))
+      // HTTP 请求期间到达的 WS 状态优先，逐个终端合并，避免旧快照覆盖新推送。
+      for (const terminal of [0, 1, 2]) {
+        if ((terminalRevisions.get(`${id}:${terminal}`) || 0) > revision) {
+          if (onlineTerminals.value[id]?.includes(terminal)) terminals.add(terminal)
+          else terminals.delete(terminal)
+        }
+      }
+      setUserTerminals(id, [...terminals])
+    }
   }
 
   function applyGroups(list: GroupVO[]) {
@@ -238,6 +382,7 @@ export const useAppStore = defineStore('app', () => {
         conversation.name = group.showGroupName || group.name
         conversation.pinned = Boolean(group.isTop)
       }
+      syncGroupUnread(group.id)
     }
     if (activeId.value && !conversations.value.some((item) => item.id === activeId.value)) {
       activeId.value = ''
@@ -269,19 +414,9 @@ export const useAppStore = defineStore('app', () => {
     requests.value = requestList
 
     if (useMock) {
-      onlineIds.value = [...mockOnlineIds]
       rememberUsers(mockUserProfiles)
-    } else if (friends.value.length > 0) {
-      // 好友列表有数据时，才把所有好友 id 组合起来查询在线状态
-      try {
-        const online = await api.user.onlineTerminals(friends.value.map((friend) => friend.id))
-        onlineIds.value = online.map((item) => String(item.userId))
-      } catch {
-        onlineIds.value = []
-      }
-    } else {
-      onlineIds.value = []
     }
+    await refreshFriendPresence().catch(() => undefined)
 
     conversations.value = []
     for (const friend of friends.value) {
@@ -297,9 +432,9 @@ export const useAppStore = defineStore('app', () => {
       upsertMessage(fromVo(vo, peerId), !outgoing)
     }
 
-    if (!activeId.value && conversations.value.length) {
-      activeId.value = conversations.value[0].id
-    }
+    await refreshGroupOffline()
+
+    // 等用户打开会话后再同步已读，避免登录时自动消掉首个群聊的离线未读数。
     sortConversations()
   }
 
@@ -314,28 +449,13 @@ export const useAppStore = defineStore('app', () => {
 
   function handleFriendStatus(status: FriendStatusData) {
     const id = String(status.userId)
-    if (status.online) {
-      if (!onlineIds.value.includes(id)) onlineIds.value.push(id)
-    } else {
-      onlineIds.value = onlineIds.value.filter((item) => item !== id)
-    }
-    const conversation = conversations.value.find((item) => item.id === id)
-    if (!conversation) return
-    upsertMessage(
-      {
-        id: nextLocalId(),
-        conversationId: id,
-        senderId: id,
-        senderName: friendName(id),
-        content: `${friendName(id)} ${status.online ? '上线了' : '离线了'}`,
-        type: 82,
-        direction: 'in',
-        status: 1,
-        sendTime: Date.now(),
-        renderAs: 'tip'
-      },
-      true
-    )
+    const terminal = normalizeTerminal(status.terminal)
+    if (!isFriend(id) || terminal === null || typeof status.online !== 'boolean') return
+    terminalRevisions.set(`${id}:${terminal}`, ++presenceRevision)
+    const terminals = new Set(onlineTerminals.value[id] || [])
+    if (status.online) terminals.add(terminal)
+    else terminals.delete(terminal)
+    setUserTerminals(id, [...terminals])
   }
 
   /**
@@ -411,15 +531,17 @@ export const useAppStore = defineStore('app', () => {
         },
         onLoginOk: () => {
           socketStatus.value = 'online'
+          void refreshFriendPresence().catch((error) => {
+            connectionNotice.value = error instanceof Error ? error.message : '好友在线状态同步失败'
+          })
+          void refreshGroupOffline().catch((error) => {
+            connectionNotice.value = error instanceof Error ? error.message : '群聊离线消息同步失败'
+          })
         },
         onForceLogout: handleForceLogout,
         onPrivateMessage: handlePrivateMessage,
         onFriendStatus: handleFriendStatus,
-        onGroupMessage: (data) => {
-          const groupId = String(data.groupId || activeId.value)
-          ensureConversation(groupId, 'group', friendName(groupId))
-          upsertMessage(fromVo(data as unknown as PrivateMessageVO, groupId), true)
-        },
+        onGroupMessage: handleGroupMessage,
         onSystemMessage: (data) => {
           // code=10 好友申请：更新通讯录申请列表，不写入当前会话
           if (handleIncomingFriendRequest(data)) return
@@ -477,7 +599,11 @@ export const useAppStore = defineStore('app', () => {
     incomingRequests.value = []
     conversations.value = []
     messages.value = {}
-    onlineIds.value = []
+    groupOfflineMinId = '0'
+    groupReadPositions.clear()
+    onlineTerminals.value = {}
+    presenceRequestVersion += 1
+    terminalRevisions.clear()
     userCards.value = {}
     activeId.value = ''
     activeTab.value = 'chats'
@@ -501,14 +627,7 @@ export const useAppStore = defineStore('app', () => {
     activeId.value = id
     activeTab.value = 'chats'
     const conversation = conversations.value.find((item) => item.id === id)
-    if (conversation) conversation.unread = 0
-    if (useMock && conversation?.kind === 'group' && !messages.value[id]) {
-      const history = mockGroupMessages[id] || []
-      messages.value = {
-        ...messages.value,
-        [id]: history.map((vo) => fromVo(vo, id))
-      }
-    }
+    if (conversation?.kind === 'private') conversation.unread = 0
   }
 
   function mockAutoReply(conversationId: string) {
@@ -529,7 +648,7 @@ export const useAppStore = defineStore('app', () => {
     })
   }
 
-  async function sendText(rawContent: string) {
+  async function sendText(rawContent: string, receipt = false) {
     const conversation = activeConversation.value
     const content = rawContent.trim()
     if (!conversation || !content) return
@@ -552,12 +671,18 @@ export const useAppStore = defineStore('app', () => {
     try {
       const saved = conversation.kind === 'private'
         ? await api.message.sendPrivate({ localId, recvId: conversation.id, content, type: 0 })
-        : await api.group.sendMessage({ localId, groupId: conversation.id, content, type: 0 })
+        : await api.group.sendMessage({ localId, groupId: conversation.id, content, type: 0, receipt })
       upsertMessage({
         ...draft,
         id: String(saved.id || localId),
         status: 1,
-        sendTime: Number(saved.sendTime) || draft.sendTime
+        sendTime: Number(saved.sendTime) || draft.sendTime,
+        ...(conversation.kind === 'group' ? {
+          seqNo: saved.seqNo == null ? undefined : String(saved.seqNo),
+          receipt: (saved as GroupMessageVO).receipt ?? receipt,
+          receiptOk: (saved as GroupMessageVO).receiptOk,
+          readedCount: (saved as GroupMessageVO).readedCount ?? 0
+        } : {})
       })
       if (useMock && conversation.kind === 'private') mockAutoReply(conversation.id)
     } catch (error) {
@@ -600,9 +725,20 @@ export const useAppStore = defineStore('app', () => {
     await loadGroupMembers(groupId)
   }
 
-  /** 修改群信息：后端返回最新的群资料，同步本地群列表与会话标题。 */
+  /** 保存个人群设置，保留其他独立请求已更新的群名、公告。 */
   async function updateGroup(dto: Partial<GroupVO> & { id: string }) {
-    const updated = await api.group.edit(dto)
+    const response = await api.group.edit(dto)
+    const current = groups.value.find((item) => item.id === response.id)
+    const updated: GroupVO = current ? {
+      ...current,
+      remarkNickName: response.remarkNickName,
+      remarkGroupName: response.remarkGroupName,
+      showNickName: response.showNickName,
+      showGroupName: response.remarkGroupName?.trim() ? response.remarkGroupName : current.name,
+      version: response.version,
+      ...(dto.headImage === undefined ? {} : { headImage: response.headImage }),
+      ...(dto.headImageThumb === undefined ? {} : { headImageThumb: response.headImageThumb })
+    } : response
     groups.value = groups.value.map((item) => (item.id === updated.id ? updated : item))
     const conversation = conversations.value.find((item) => item.id === updated.id && item.kind === 'group')
     if (conversation) {
@@ -610,6 +746,26 @@ export const useAppStore = defineStore('app', () => {
       conversation.pinned = Boolean(updated.isTop)
     }
     return updated
+  }
+
+  async function editGroupName(groupId: string, rawName: string) {
+    const name = rawName.trim()
+    if (!name || name.length > 64) throw new Error('群名称不能为空且不能超过64个字符')
+    await api.group.editName({ id: groupId, name })
+    const group = groups.value.find((item) => item.id === groupId)
+    if (group) {
+      group.name = name
+      group.showGroupName = group.remarkGroupName?.trim() ? group.remarkGroupName : name
+      const conversation = conversations.value.find((item) => item.id === groupId && item.kind === 'group')
+      if (conversation) conversation.name = group.showGroupName
+    }
+  }
+
+  async function editGroupNotice(groupId: string, notice: string) {
+    if (notice.length > 1024) throw new Error('群公告不能超过1024个字符')
+    await api.group.editNotice({ id: groupId, notice })
+    const group = groups.value.find((item) => item.id === groupId)
+    if (group) group.notice = notice
   }
 
   /** 本地移除某个群（退出/解散后调用），并清理会话与成员状态。 */
@@ -655,6 +811,7 @@ export const useAppStore = defineStore('app', () => {
     conversations,
     messages,
     onlineIds,
+    onlineTerminals,
     activeId,
     activeTab,
     socketStatus,
@@ -677,15 +834,22 @@ export const useAppStore = defineStore('app', () => {
     disconnectSocket,
     openConversation,
     sendText,
+    refreshGroupOffline,
+    markGroupRead,
+    findGroupReadedUsers,
+    loadGroupHistory,
     sendFriendRequest,
     handleFriendRequest,
     createGroup,
     loadGroupMembers,
     inviteGroupMembers,
     updateGroup,
+    editGroupName,
+    editGroupNotice,
     quitGroup,
     dissolveGroup,
     refreshFriends,
+    refreshFriendPresence,
     refreshGroups,
     refreshRequests
   }

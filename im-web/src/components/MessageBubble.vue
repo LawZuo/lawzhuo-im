@@ -8,7 +8,10 @@ const props = defineProps<{
   message: ChatMessage
   showSenderName?: boolean
   isOwner?: boolean
+  showReceipt?: boolean
 }>()
+
+const emit = defineEmits<{ readedUsers: [message: ChatMessage] }>()
 
 const outgoing = computed(() => props.message.direction === 'out')
 const isTip = computed(() => props.message.renderAs === 'tip' || props.message.type >= 20)
@@ -47,6 +50,11 @@ const statusIcon = computed(() => {
         <span v-if="outgoing && isOwner" class="rounded bg-brand/10 px-1 py-0.5 text-[10px] leading-none text-brand">群主</span>
         <span>{{ formatClock(message.sendTime) }}</span>
         <span v-if="outgoing" :class="statusIcon" class="text-[12px]" />
+        <button
+          v-if="showReceipt && outgoing && message.receipt && message.status !== 0 && message.status !== 2"
+          class="text-brand hover:underline"
+          @click="emit('readedUsers', message)"
+        >{{ message.receiptOk ? '全部已读' : `${message.readedCount ?? 0} 人已读` }}</button>
       </div>
     </div>
   </div>

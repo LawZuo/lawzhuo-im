@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
   NButton,
   NCheckbox,
@@ -17,6 +17,7 @@ import { useAppStore } from '@/stores/app'
 import { mockGroupMemberIds } from '@/mock/data'
 import { formatDayDivider } from '@/utils/time'
 import MessageBubble from './MessageBubble.vue'
+import GroupMessageHistory from './GroupMessageHistory.vue'
 import UserAvatar from './UserAvatar.vue'
 import type { ChatMessage } from '@/types/chat'
 
@@ -31,17 +32,67 @@ interface GroupMember {
 }
 
 const store = useAppStore()
+const conversation = computed(() => store.activeConversation)
+const isGroup = computed(() => conversation.value?.kind === 'group')
 const message = useMessage()
 const draft = ref('')
 const scrollArea = ref<HTMLElement | null>(null)
 const composerExpanded = ref(false)
 const membersOpen = ref(false)
 const selectedMember = ref<GroupMember | null>(null)
+const receiptRequested = ref(false)
+const historyVisible = ref(false)
+const readedVisible = ref(false)
+const readedLoading = ref(false)
+const readedError = ref('')
+const readedIds = ref<string[]>([])
+const readedTarget = ref<ChatMessage | null>(null)
+let readedRequestVersion = 0
+const pageVisible = ref(document.visibilityState !== 'hidden')
+const readError = ref('')
+
+function updateVisibility() { pageVisible.value = document.visibilityState !== 'hidden' }
+onMounted(() => document.addEventListener('visibilitychange', updateVisibility))
+onUnmounted(() => document.removeEventListener('visibilitychange', updateVisibility))
+
+const latestGroupMessageId = computed(() => {
+  if (!isGroup.value) return ''
+  return store.activeMessages.reduce((max, item) =>
+    item.status !== 0 && item.status !== 2 && /^\d+$/.test(item.id) && BigInt(item.id) > BigInt(max || '0') ? item.id : max, '')
+})
+
+async function markRead() {
+  const groupId = conversation.value?.id
+  if (!isGroup.value || !groupId || !latestGroupMessageId.value || !pageVisible.value || store.activeTab !== 'chats') return
+  try {
+    await store.markGroupRead(groupId, latestGroupMessageId.value)
+    if (conversation.value?.id === groupId) readError.value = ''
+  } catch (cause) {
+    if (conversation.value?.id === groupId) readError.value = cause instanceof Error ? cause.message : '已读状态同步失败'
+  }
+}
+
+watch(() => [store.activeId, store.activeTab, latestGroupMessageId.value, pageVisible.value], () => { void markRead() }, { flush: 'post', immediate: true })
+
+async function showReadedUsers(item: ChatMessage) {
+  const version = ++readedRequestVersion
+  readedTarget.value = item
+  readedVisible.value = true
+  readedLoading.value = true
+  readedError.value = ''
+  readedIds.value = []
+  try {
+    const ids = await store.findGroupReadedUsers(item.conversationId, item.id)
+    if (version === readedRequestVersion) readedIds.value = ids
+  } catch (cause) {
+    if (version === readedRequestVersion) readedError.value = cause instanceof Error ? cause.message : '已读用户加载失败'
+  } finally {
+    if (version === readedRequestVersion) readedLoading.value = false
+  }
+}
 
 const emojis = ['😀', '😂', '🥰', '😎', '🤔', '👍', '👏', '🙏', '🎉', '🔥', '💪', '👌', '❤️', '🌈', '☕', '✨']
 
-const conversation = computed(() => store.activeConversation)
-const isGroup = computed(() => conversation.value?.kind === 'group')
 const grouped = computed(() => {
   const result: Array<{ message: ChatMessage; divider?: string }> = []
   let lastDay = ''
@@ -80,7 +131,7 @@ const members = computed<GroupMember[]>(() => {
           name: member.remarkNickName || member.showNickName || store.friendName(id),
           userName: info?.userName,
           signature: info?.signature,
-          online: member.online ?? store.isOnline(id),
+          online: store.isFriend(id) ? store.isOnline(id) : member.online ?? store.isOnline(id),
           isOwner: ownerId === id,
           isSelf: selfId === id
         }
@@ -159,6 +210,8 @@ async function submitInvite() {
 // ---------- 群信息编辑 ----------
 const settingsVisible = ref(false)
 const savingGroup = ref(false)
+const savingName = ref(false)
+const savingNotice = ref(false)
 const groupForm = reactive({
   name: '',
   notice: '',
@@ -181,17 +234,40 @@ async function saveSettings() {
   try {
     await store.updateGroup({
       id: conversation.value.id,
-      name: groupForm.name,
-      notice: groupForm.notice,
       remarkNickName: groupForm.remarkNickName,
       remarkGroupName: groupForm.remarkGroupName
     })
-    message.success('群信息已保存')
-    settingsVisible.value = false
+    message.success('个人群设置已保存')
   } catch (error) {
     message.error(error instanceof Error ? error.message : '保存失败')
   } finally {
     savingGroup.value = false
+  }
+}
+
+async function saveGroupName() {
+  if (!conversation.value || !isOwner.value || savingName.value) return
+  savingName.value = true
+  try {
+    await store.editGroupName(conversation.value.id, groupForm.name)
+    message.success('群名称已更新')
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '群名称更新失败')
+  } finally {
+    savingName.value = false
+  }
+}
+
+async function saveGroupNotice() {
+  if (!conversation.value || !isOwner.value || savingNotice.value) return
+  savingNotice.value = true
+  try {
+    await store.editGroupNotice(conversation.value.id, groupForm.notice)
+    message.success('群公告已更新')
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '群公告更新失败')
+  } finally {
+    savingNotice.value = false
   }
 }
 
@@ -235,6 +311,12 @@ watch(
 watch(
   () => store.activeId,
   (id) => {
+    historyVisible.value = false
+    settingsVisible.value = false
+    readedVisible.value = false
+    readedRequestVersion += 1
+    readError.value = ''
+    receiptRequested.value = false
     membersOpen.value = false
     selectedMember.value = null
     inviteSelected.value = []
@@ -262,7 +344,7 @@ async function send() {
   if (!content) return
   draft.value = ''
   try {
-    await store.sendText(content)
+    await store.sendText(content, isGroup.value && receiptRequested.value)
     scrollToBottom()
   } catch (error) {
     draft.value = content
@@ -302,6 +384,9 @@ function notReady(name: string) {
           </div>
         </div>
         <div class="flex items-center gap-1">
+          <n-button v-if="isGroup" size="small" quaternary @click="historyVisible = true">
+            <span class="i-lucide-history mr-1" />历史消息
+          </n-button>
           <n-tooltip v-if="isGroup" trigger="hover">
             <template #trigger>
               <button
@@ -370,6 +455,8 @@ function notReady(name: string) {
                   :message="entry.message"
                   :show-sender-name="conversation.kind === 'group' && entry.message.direction === 'in'"
                   :is-owner="isMessageFromOwner(entry.message)"
+                  :show-receipt="isGroup"
+                  @readed-users="showReadedUsers"
                 />
               </template>
             </div>
@@ -377,7 +464,11 @@ function notReady(name: string) {
           </div>
 
           <footer class="shrink-0 border-t border-line bg-panel px-5 py-2.5">
+            <div v-if="readError" class="mb-2 text-xs text-muted" role="alert">
+              {{ readError }} <button class="text-brand" @click="markRead">重试同步已读</button>
+            </div>
             <div class="mx-auto max-w-[900px]">
+              <n-checkbox v-if="isGroup" v-model:checked="receiptRequested" size="small" class="mb-2">发送回执消息</n-checkbox>
               <div class="flex items-center gap-1">
                 <n-popover trigger="click" placement="top-start" :width="248">
                   <template #trigger>
@@ -486,6 +577,22 @@ function notReady(name: string) {
       <n-empty description="选择一个会话开始聊天" />
     </div>
 
+    <GroupMessageHistory v-if="isGroup && conversation" v-model:show="historyVisible" :group-id="conversation.id" @readed-users="showReadedUsers" />
+    <n-modal v-model:show="readedVisible" preset="card" title="已读用户" class="w-[420px]">
+      <p v-if="readedLoading" class="text-xs text-muted">正在加载…</p>
+      <div v-else-if="readedError" role="alert">
+        <p class="text-xs text-rose-500">{{ readedError }}</p>
+        <n-button v-if="readedTarget" size="small" @click="showReadedUsers(readedTarget)">重试</n-button>
+      </div>
+      <n-scrollbar v-else-if="readedIds.length" style="max-height: 360px">
+        <div v-for="id in readedIds" :key="id" class="flex items-center gap-3 py-2">
+          <UserAvatar :name="store.friendName(id)" :id="id" :size="32" />
+          <div><div class="text-sm">{{ members.find((item) => item.id === id)?.name || store.friendName(id) }}</div><div class="text-xs text-muted">ID {{ id }}</div></div>
+        </div>
+      </n-scrollbar>
+      <n-empty v-else description="暂无已读用户" />
+    </n-modal>
+
     <n-modal v-model:show="memberModalVisible" preset="card" title="成员资料" class="w-[380px]">
       <template v-if="selectedMember">
         <div class="flex items-center gap-4">
@@ -581,11 +688,17 @@ function notReady(name: string) {
       <div class="space-y-4">
         <div v-if="isOwner">
           <label class="mb-1.5 block text-xs font-medium text-muted">群名称</label>
-          <n-input v-model:value="groupForm.name" placeholder="请输入群名称" />
+          <div class="flex items-center gap-2">
+            <n-input v-model:value="groupForm.name" :maxlength="64" placeholder="请输入群名称" />
+            <n-button size="small" type="primary" :loading="savingName" :disabled="savingName || !groupForm.name.trim()" @click="saveGroupName">保存群名</n-button>
+          </div>
         </div>
         <div v-if="isOwner">
           <label class="mb-1.5 block text-xs font-medium text-muted">群公告</label>
-          <n-input v-model:value="groupForm.notice" type="textarea" :rows="2" placeholder="请输入群公告" />
+          <n-input v-model:value="groupForm.notice" type="textarea" :rows="3" :maxlength="1024" show-count placeholder="请输入群公告，留空可清除" />
+          <div class="mt-2 flex justify-end">
+            <n-button size="small" type="primary" :loading="savingNotice" :disabled="savingNotice" @click="saveGroupNotice">保存公告</n-button>
+          </div>
         </div>
         <div>
           <label class="mb-1.5 block text-xs font-medium text-muted">我的群昵称</label>
@@ -631,8 +744,8 @@ function notReady(name: string) {
       </div>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <n-button size="small" @click="settingsVisible = false">取消</n-button>
-          <n-button size="small" type="primary" :loading="savingGroup" @click="saveSettings">保存</n-button>
+          <n-button size="small" @click="settingsVisible = false">关闭</n-button>
+          <n-button size="small" type="primary" :loading="savingGroup" :disabled="savingGroup" @click="saveSettings">保存个人设置</n-button>
         </div>
       </template>
     </n-modal>
