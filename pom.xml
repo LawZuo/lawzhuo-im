@@ -36,6 +36,7 @@
     <druid.version>1.2.22</druid.version>
     <hutool.version>5.8.48</hutool.version>
     <redisson.version>3.21.3</redisson.version>
+    <minio.version>8.5.7</minio.version>
   </properties>
 
   <!--
@@ -75,6 +76,11 @@
         <groupId>com.alibaba</groupId>
         <artifactId>fastjson</artifactId>
         <version>${fastjson.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.minio</groupId>
+        <artifactId>minio</artifactId>
+        <version>${minio.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

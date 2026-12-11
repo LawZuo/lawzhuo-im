@@ -13,6 +13,8 @@ import type {
   PrivateMessageDTO,
   PrivateMessageVO,
   RegisterDTO,
+  UploadImageVO,
+  UserProfileDTO,
   UserVO
 } from '@/types/api'
 
@@ -22,6 +24,13 @@ export interface OnlineTerminalVO {
 }
 
 export const realApi = {
+  upload: {
+    avatar: (file: File) => {
+      const formData = new FormData()
+      formData.append('file', file)
+      return httpPost<UploadImageVO>('/upload/avatar', formData)
+    }
+  },
   auth: {
     login: (dto: LoginDTO) => httpPost<LoginVO>('/api/auth/login', dto),
     register: (dto: RegisterDTO) => httpPost<string>('/api/auth/register', dto),
@@ -29,6 +38,7 @@ export const realApi = {
       httpPut<LoginVO>('/api/auth/refreshToken', undefined, { refreshToken })
   },
   user: {
+    update: (dto: UserProfileDTO) => httpPut<null>('/api/user/update', dto),
     self: () => httpGet<UserVO>('/api/user/self'),
     find: (userId: string) => httpGet<UserVO | null>(`/api/user/find/${encodeURIComponent(userId)}`),
     findByUsername: (username: string) =>

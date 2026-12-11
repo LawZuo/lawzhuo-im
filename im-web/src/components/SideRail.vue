@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NTooltip } from 'naive-ui'
 import { useAppStore } from '@/stores/app'
+import BrandLogo from './BrandLogo.vue'
 import UserAvatar from './UserAvatar.vue'
 import type { AppTab } from '@/types/chat'
 
@@ -8,71 +9,94 @@ const store = useAppStore()
 
 const items: Array<{ key: AppTab; icon: string; label: string }> = [
   { key: 'chats', icon: 'i-lucide-message-circle', label: '消息' },
-  { key: 'contacts', icon: 'i-lucide-contact-round', label: '通讯录' },
-  { key: 'groups', icon: 'i-lucide-users-round', label: '群聊' }
+  { key: 'contacts', icon: 'i-lucide-users', label: '好友与群聊' },
+  { key: 'settings', icon: 'i-lucide-user', label: '我的与设置' }
 ]
+
 </script>
 
 <template>
-  <aside class="flex h-full w-[72px] shrink-0 flex-col items-center border-r border-line bg-panel py-5">
-    <div class="mb-7 flex h-11 w-11 items-center justify-center rounded-2xl bg-brand text-lg font-black text-white shadow-lg shadow-brand/25">
-      L
-    </div>
+  <aside
+    class="bg-rail flex h-full w-16 shrink-0 flex-col items-center justify-between py-4 transition-colors"
+    :class="store.dark ? 'border-r border-slate-800' : ''"
+  >
+    <div class="flex flex-col items-center gap-4">
+      <BrandLogo
+        :size="40"
+        :variant="store.dark ? 'solid' : 'glass'"
+        radius="12px"
+      />
+      <div class="h-px w-7" :class="store.dark ? 'bg-slate-800' : 'bg-white/25'" />
 
-    <nav class="flex flex-1 flex-col items-center gap-2">
-      <n-tooltip v-for="item in items" :key="item.key" trigger="hover" placement="right">
-        <template #trigger>
-          <button
-            class="relative flex h-11 w-11 items-center justify-center rounded-xl text-xl transition-all duration-150"
-            :class="store.activeTab === item.key
-              ? 'bg-brand/10 text-brand'
-              : 'text-muted hover:bg-soft hover:text-ink'"
-            @click="store.activeTab = item.key"
-          >
-            <span :class="item.icon" />
-            <span
-              v-if="item.key === 'chats' && store.totalUnread > 0"
-              class="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-panel"
-            />
-            <span
-              v-if="item.key === 'contacts' && store.pendingIncomingRequests.length > 0"
-              class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-panel"
+      <nav class="flex flex-col items-center gap-2.5">
+        <n-tooltip v-for="item in items" :key="item.key" trigger="hover" placement="right">
+          <template #trigger>
+            <button
+              class="relative flex h-10 w-10 items-center justify-center rounded-xl text-lg transition-all duration-150"
+              :class="
+                store.activeTab === item.key || (item.key === 'contacts' && store.activeTab === 'groups')
+                  ? store.dark
+                    ? 'bg-brand text-white shadow-md shadow-brand/30'
+                    : 'bg-white text-brand shadow-md'
+                  : store.dark
+                    ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+                    : 'text-blue-100 hover:bg-white/15 hover:text-white'
+              "
+              @click="store.activeTab = item.key"
             >
-              {{ store.pendingIncomingRequests.length > 99 ? '99+' : store.pendingIncomingRequests.length }}
-            </span>
-            <span
-              v-if="store.activeTab === item.key"
-              class="absolute -left-3 h-5 w-1 rounded-r-full bg-brand"
-            />
-          </button>
-        </template>
-        {{ item.label }}
-      </n-tooltip>
-    </nav>
+              <span :class="item.icon" />
+
+              <!-- Unread messages badge -->
+              <span
+                v-if="item.key === 'chats' && store.totalUnread > 0"
+                class="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold leading-none text-white shadow-sm"
+              >
+                {{ store.totalUnread > 99 ? '99+' : store.totalUnread }}
+              </span>
+
+              <!-- Pending friend requests badge -->
+              <span
+                v-if="item.key === 'contacts' && store.pendingIncomingRequests.length > 0"
+                class="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold leading-none text-white shadow-sm"
+              >
+                {{ store.pendingIncomingRequests.length > 99 ? '99+' : store.pendingIncomingRequests.length }}
+              </span>
+            </button>
+          </template>
+          {{ item.label }}
+        </n-tooltip>
+      </nav>
+    </div>
 
     <div class="flex flex-col items-center gap-3">
       <n-tooltip trigger="hover" placement="right">
         <template #trigger>
           <button
-            class="icon-btn h-10 w-10 text-lg text-muted"
-            :class="store.dark ? 'text-amber-400' : ''"
+            class="flex h-9 w-9 items-center justify-center rounded-xl text-base transition"
+            :class="store.dark ? 'text-amber-400 hover:bg-slate-800' : 'text-blue-100 hover:bg-white/15 hover:text-white'"
             @click="store.toggleDark()"
           >
             <span :class="store.dark ? 'i-lucide-sun' : 'i-lucide-moon'" />
           </button>
         </template>
-        {{ store.dark ? '切换浅色' : '切换暗黑' }}
+        {{ store.dark ? '切换浅色模式' : '切换深色模式' }}
       </n-tooltip>
 
-      <button class="mt-1" @click="store.activeTab = 'settings'">
-        <UserAvatar
-          :name="store.currentUser?.nickName || '我'"
-          :id="store.currentUser?.id"
-          :size="38"
-          rounded="full"
-          :online="store.selfOnline"
-        />
-      </button>
+      <n-tooltip trigger="hover" placement="right">
+        <template #trigger>
+          <button class="relative" aria-label="我的与设置" @click="store.activeTab = 'settings'">
+            <UserAvatar :name="store.currentUser?.nickName" :id="store.currentUser?.id" :size="40" rounded="full" />
+            <span
+              class="absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2"
+              :class="[
+                store.selfOnline ? 'bg-emerald-400' : 'bg-slate-400',
+                store.dark ? 'ring-[#0b1120]' : 'ring-brand'
+              ]"
+            />
+          </button>
+        </template>
+        {{ store.currentUser?.nickName || '我的' }}
+      </n-tooltip>
     </div>
   </aside>
 </template>

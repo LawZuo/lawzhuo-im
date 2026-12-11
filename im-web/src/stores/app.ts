@@ -11,6 +11,7 @@ import type {
   GroupMessageHistoryDTO,
   GroupVO,
   PrivateMessageVO,
+  UserProfileDTO,
   UserVO
 } from '@/types/api'
 import type { AppTab, ChatMessage, Conversation, ThemePreset } from '@/types/chat'
@@ -163,6 +164,25 @@ export const useAppStore = defineStore('app', () => {
   function userInfo(id: string): UserVO | null {
     if (currentUser.value && String(currentUser.value.id) === id) return currentUser.value
     return userCards.value[id] || null
+  }
+
+  async function updateProfile(changes: Partial<Omit<UserProfileDTO, 'id' | 'userName'>>) {
+    const user = currentUser.value
+    const sessionToken = token.value
+    if (!user) throw new Error('请先登录')
+    const dto: UserProfileDTO = {
+      id: user.id,
+      userName: user.userName,
+      nickName: changes.nickName?.trim() ?? user.nickName,
+      signature: changes.signature ?? user.signature,
+      headImage: changes.headImage ?? user.headImage,
+      headImageThumb: changes.headImageThumb ?? user.headImageThumb
+    }
+    if (!dto.nickName || dto.nickName.length > 20) throw new Error('昵称不能为空且不能超过20个字符')
+    if ((dto.signature?.length || 0) > 128) throw new Error('个性签名不能超过128个字符')
+    await api.user.update(dto)
+    if (currentUser.value !== user || token.value !== sessionToken) throw new Error('登录状态已变更，请重新操作')
+    Object.assign(user, dto)
   }
 
   function isFriend(id: string): boolean {
@@ -825,6 +845,7 @@ export const useAppStore = defineStore('app', () => {
     isFriend,
     friendName,
     userInfo,
+    updateProfile,
     rememberUsers,
     // 操作
     login,

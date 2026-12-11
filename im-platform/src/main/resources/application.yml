@@ -54,3 +54,12 @@ jwt:
     expireIn: 1800 #半个小时
   refreshToken:
     expireIn: 604800 #7天
+
+# minIO
+storage:
+  platform: minio
+  endpoint: ${MINIO_URL}
+  access-key: ${MINIO_USERNAME}
+  secret-key: ${MINIO_PASSWORD}
+  bucket-name: law-im-bucket
+

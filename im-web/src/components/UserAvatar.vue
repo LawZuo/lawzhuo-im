@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useAppStore } from '@/stores/app'
 
 const props = withDefaults(defineProps<{
   name?: string
   id?: string
+  src?: string
   size?: number
   online?: boolean
   group?: boolean
@@ -14,6 +16,21 @@ const props = withDefaults(defineProps<{
   size: 40,
   rounded: 'lg'
 })
+
+const store = useAppStore()
+const imageUrl = computed(() => {
+  if (props.src !== undefined) return props.src
+  if (props.group) {
+    const group = store.groups.find((item) => String(item.id) === props.id)
+    return group?.headImageThumb || group?.headImage || ''
+  }
+  const user = store.userInfo(props.id)
+  return user?.headImageThumb || user?.headImage
+    || store.friends.find((item) => String(item.id) === props.id)?.headImage
+    || store.groupMembers.find((item) => String(item.userId) === props.id)?.headImage || ''
+})
+const failedImage = ref('')
+watch(imageUrl, () => { failedImage.value = '' })
 
 const palettes = [
   ['#5b8cff', '#8fb2ff'],
@@ -43,7 +60,15 @@ const fontSize = computed(() => `${Math.round(props.size * 0.4)}px`)
       :class="radiusClass"
       :style="{ background, fontSize }"
     >
-      <span v-if="group" class="i-lucide-users-round" :style="{ fontSize: `${Math.round(size * 0.46)}px` }" />
+      <img
+        v-if="imageUrl && failedImage !== imageUrl"
+        :src="imageUrl"
+        :alt="name || '头像'"
+        class="h-full w-full object-cover"
+        :class="radiusClass"
+        @error="failedImage = imageUrl"
+      >
+      <span v-else-if="group" class="i-lucide-users-round" :style="{ fontSize: `${Math.round(size * 0.46)}px` }" />
       <span v-else>{{ initial }}</span>
     </div>
     <span

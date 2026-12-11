@@ -15,47 +15,54 @@ const emit = defineEmits<{ readedUsers: [message: ChatMessage] }>()
 
 const outgoing = computed(() => props.message.direction === 'out')
 const isTip = computed(() => props.message.renderAs === 'tip' || props.message.type >= 20)
-const statusIcon = computed(() => {
-  if (props.message.status === 2) return 'i-lucide-circle-alert text-rose-500'
-  if (props.message.status === 0) return 'i-lucide-loader-circle text-muted'
-  return 'i-lucide-check-check text-brand'
+const statusText = computed(() => {
+  if (props.message.status === 2) return '发送失败'
+  if (props.message.status === 0) return '发送中'
+  if (props.message.status === 3) return '已读'
+  return ''
 })
 </script>
 
 <template>
   <div v-if="isTip" class="my-3 flex justify-center">
-    <span class="rounded-full bg-soft px-3 py-1 text-xs text-muted">{{ message.content }}</span>
+    <span class="rounded-full bg-soft px-3 py-1 text-[11px] text-muted">{{ message.content }}</span>
   </div>
 
-  <div v-else class="flex gap-2.5 px-1 py-2" :class="outgoing ? 'flex-row-reverse' : ''">
+  <div v-else class="flex items-start gap-2.5 py-2" :class="outgoing ? 'flex-row-reverse' : ''">
     <UserAvatar
       :name="message.senderName || message.senderId"
       :id="message.senderId"
-      :size="36"
+      :size="34"
+      rounded="full"
     />
-    <div class="flex max-w-[72%] flex-col" :class="outgoing ? 'items-end' : 'items-start'">
-      <div v-if="showSenderName && !outgoing" class="mb-1 flex items-center gap-1.5 text-[11px] text-muted">
-        <span>{{ message.senderName }}</span>
-        <span v-if="isOwner" class="rounded bg-brand/10 px-1 py-0.5 text-[10px] leading-none text-brand">群主</span>
+    <div class="flex max-w-[72%] flex-col space-y-1" :class="outgoing ? 'items-end' : 'items-start'">
+      <div class="flex items-center gap-2 text-[11px] text-muted" :class="outgoing ? 'flex-row-reverse' : ''">
+        <span v-if="showSenderName && !outgoing" class="font-medium text-ink/80">{{ message.senderName }}</span>
+        <span v-if="isOwner" class="rounded bg-brand-tint px-1.5 py-0.5 text-[10px] font-medium leading-none text-brand">群主</span>
+        <span>{{ formatClock(message.sendTime) }}</span>
+        <span v-if="outgoing && statusText" :class="message.status === 2 ? 'text-rose-500' : 'text-muted'">
+          · {{ statusText }}
+        </span>
       </div>
+
       <div
-        class="rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-bubble"
-        :class="outgoing
-          ? 'message-bubble-out rounded-tr-md'
-          : 'message-bubble-in rounded-tl-md border border-line/70'"
+        class="rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-sm"
+        :class="
+          outgoing
+            ? 'message-bubble-out rounded-tr-sm'
+            : 'message-bubble-in rounded-tl-sm border border-line/80 text-ink'
+        "
       >
         <span class="whitespace-pre-wrap break-words">{{ message.content }}</span>
       </div>
-      <div class="mt-1 flex items-center gap-1.5 px-1 text-[10px] text-muted">
-        <span v-if="outgoing && isOwner" class="rounded bg-brand/10 px-1 py-0.5 text-[10px] leading-none text-brand">群主</span>
-        <span>{{ formatClock(message.sendTime) }}</span>
-        <span v-if="outgoing" :class="statusIcon" class="text-[12px]" />
-        <button
-          v-if="showReceipt && outgoing && message.receipt && message.status !== 0 && message.status !== 2"
-          class="text-brand hover:underline"
-          @click="emit('readedUsers', message)"
-        >{{ message.receiptOk ? '全部已读' : `${message.readedCount ?? 0} 人已读` }}</button>
-      </div>
+
+      <button
+        v-if="showReceipt && outgoing && message.receipt && message.status !== 0 && message.status !== 2"
+        class="px-1 text-[11px] font-medium text-brand hover:underline"
+        @click="emit('readedUsers', message)"
+      >
+        {{ message.receiptOk ? '全部已读' : `${message.readedCount ?? 0} 人已读` }}
+      </button>
     </div>
   </div>
 </template>

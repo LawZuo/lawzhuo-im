@@ -12,6 +12,8 @@ import type {
   PrivateMessageDTO,
   PrivateMessageVO,
   RegisterDTO,
+  UploadImageVO,
+  UserProfileDTO,
   UserVO
 } from '@/types/api'
 import {
@@ -52,6 +54,18 @@ function groupMessages(groupId: string): GroupMessageVO[] {
 const mockReadPositions = new Map<string, string>()
 
 export const mockApi = {
+  upload: {
+    avatar: (file: File): Promise<UploadImageVO> => new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        const url = String(reader.result)
+        resolve({ originUrl: url, thumbUrl: url })
+      }
+      reader.onerror = () => reject(new Error('头像读取失败，请重试'))
+      reader.onabort = () => reject(new Error('头像读取已取消'))
+      reader.readAsDataURL(file)
+    })
+  },
   auth: {
     login: (dto: LoginDTO): Promise<LoginVO> =>
       mockDelay(
@@ -76,6 +90,10 @@ export const mockApi = {
       )
   },
   user: {
+    update: (dto: UserProfileDTO): Promise<null> => {
+      Object.assign(mockSelf, dto)
+      return mockDelay(null)
+    },
     self: (): Promise<UserVO> => mockDelay(mockSelf),
     find: (userId: string): Promise<UserVO | null> => {
       if (userId === mockSelf.id) return mockDelay(mockSelf)

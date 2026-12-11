@@ -44,7 +44,7 @@ interface RequestOptions extends RequestInit {
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {})
   }
   const token = getToken()
@@ -91,7 +91,7 @@ export function httpGet<T>(path: string, params?: Record<string, string | number
 export function httpPost<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   return request<T>(path, {
     method: 'POST',
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
     headers
   })
 }

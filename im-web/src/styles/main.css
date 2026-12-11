@@ -4,25 +4,29 @@
 
 :root {
   --brand-rgb: 47 107 255;
-  --canvas-rgb: 243 246 251;
+  --brand-tint-rgb: 238 244 255;
+  --canvas-rgb: 248 250 252;
   --panel-rgb: 255 255 255;
-  --ink-rgb: 24 33 52;
-  --muted-rgb: 113 126 149;
-  --line-rgb: 226 232 242;
-  --soft-rgb: 246 249 253;
+  --ink-rgb: 15 23 42;
+  --muted-rgb: 100 116 139;
+  --line-rgb: 226 232 240;
+  --soft-rgb: 241 245 249;
   --bubble-in-rgb: 255 255 255;
+  --rail-rgb: 47 107 255;
   --font-scale: 1;
   color-scheme: light;
 }
 
 html.dark {
-  --canvas-rgb: 14 19 30;
-  --panel-rgb: 24 31 46;
-  --ink-rgb: 230 236 247;
-  --muted-rgb: 146 158 180;
-  --line-rgb: 45 56 75;
-  --soft-rgb: 31 40 58;
-  --bubble-in-rgb: 36 46 65;
+  --brand-tint-rgb: 30 58 138;
+  --canvas-rgb: 15 23 42;
+  --panel-rgb: 15 23 42;
+  --ink-rgb: 248 250 252;
+  --muted-rgb: 148 163 184;
+  --line-rgb: 30 41 59;
+  --soft-rgb: 30 41 59;
+  --bubble-in-rgb: 30 41 59;
+  --rail-rgb: 11 17 32;
   color-scheme: dark;
 }
 
@@ -37,7 +41,7 @@ body {
   background: rgb(var(--canvas-rgb));
   color: rgb(var(--ink-rgb));
   font-family: Inter, 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-size: calc(15px * var(--font-scale));
+  font-size: calc(14px * var(--font-scale));
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -53,13 +57,13 @@ textarea {
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgb(var(--muted-rgb) / 0.28);
-  border-radius: 999px;
+  background: rgb(var(--muted-rgb) / 0.3);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-track {
@@ -70,6 +74,18 @@ textarea {
   min-width: 100%;
 }
 
+.bg-brand-tint {
+  background-color: rgb(var(--brand-tint-rgb));
+}
+
+html.dark .bg-brand-tint {
+  background-color: rgb(var(--brand-rgb) / 0.16);
+}
+
+.bg-rail {
+  background-color: rgb(var(--rail-rgb));
+}
+
 .message-bubble-in {
   background: rgb(var(--bubble-in-rgb));
 }
@@ -77,6 +93,10 @@ textarea {
 .message-bubble-out {
   background: rgb(var(--brand-rgb));
   color: #fff;
+}
+
+html.dark .message-bubble-out {
+  background: linear-gradient(135deg, rgb(var(--brand-rgb)), #5b8cff);
 }
 
 .typing-dot {

@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
         '/api': { target: apiTarget, changeOrigin: true },
         '/message': { target: apiTarget, changeOrigin: true },
         '/group': { target: apiTarget, changeOrigin: true },
+        '/upload': { target: apiTarget, changeOrigin: true },
         '/im': { target: wsTarget, ws: true, changeOrigin: true }
       }
     },

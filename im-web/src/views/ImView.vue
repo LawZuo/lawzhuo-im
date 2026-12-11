@@ -2,10 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NModal, NSpace } from 'naive-ui'
+import BrandLogo from '@/components/BrandLogo.vue'
 import ChatPanel from '@/components/ChatPanel.vue'
 import ContactPanel from '@/components/ContactPanel.vue'
 import ConversationList from '@/components/ConversationList.vue'
-import GroupPanel from '@/components/GroupPanel.vue'
 import SettingsPanel from '@/components/SettingsPanel.vue'
 import SideRail from '@/components/SideRail.vue'
 import { useAppStore } from '@/stores/app'
@@ -40,22 +40,31 @@ function goLogin() {
 <template>
   <div class="flex h-full w-full overflow-hidden bg-canvas text-ink">
     <template v-if="ready">
+      <!-- Left #2f6bff Navigation Rail -->
       <SideRail />
 
-      <aside class="h-full w-[264px] shrink-0 border-r border-line">
-        <ConversationList v-if="store.activeTab === 'chats' || store.activeTab === 'settings'" />
-        <ContactPanel v-else-if="store.activeTab === 'contacts'" />
-        <GroupPanel v-else-if="store.activeTab === 'groups'" />
-      </aside>
+      <!-- Tab 1: Messages (Flat Conversation List + Chat Panel + Group Drawer) -->
+      <template v-if="store.activeTab === 'chats'">
+        <aside class="h-full w-72 shrink-0 border-r border-line">
+          <ConversationList />
+        </aside>
+        <ChatPanel />
+      </template>
 
-      <SettingsPanel v-if="store.activeTab === 'settings'" />
-      <ChatPanel v-else />
+      <!-- Tab 2: Friends & Groups (2-Column Directory + Detail Panel) -->
+      <ContactPanel v-else-if="store.activeTab === 'contacts' || store.activeTab === 'groups'" />
+
+      <!-- Tab 3: Me & Settings (2-Column Profile/Status + Settings Detail) -->
+      <SettingsPanel v-else />
     </template>
 
     <div v-else class="flex h-full w-full items-center justify-center">
       <div class="flex flex-col items-center gap-4 text-muted">
-        <span class="i-lucide-loader-circle animate-spin text-3xl text-brand" />
-        <span class="text-sm">正在加载会话…</span>
+        <BrandLogo :size="52" radius="16px" />
+        <div class="flex items-center gap-2 text-xs">
+          <span class="i-lucide-loader-circle animate-spin text-base text-brand" />
+          <span>正在加载 Law Chat 会话…</span>
+        </div>
       </div>
     </div>
 

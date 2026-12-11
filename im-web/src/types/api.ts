@@ -24,6 +24,15 @@ export interface RegisterDTO {
   password: string
 }
 
+export interface UploadImageVO {
+  /** 原图地址 */
+  originUrl: string
+  /** 缩略图地址 */
+  thumbUrl: string
+}
+
+export type UserProfileDTO = Pick<UserVO, 'id' | 'userName' | 'nickName' | 'signature' | 'headImage' | 'headImageThumb'>
+
 export interface UserVO {
   /** 用户 ID（字符串，避免雪花 ID 精度丢失） */
   id: string
