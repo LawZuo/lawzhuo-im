@@ -17,8 +17,53 @@ public class StorageProperties {
      */
     private String platform = "minio";
 
+    /**
+     * 对外访问根地址（拼文件 URL）
+     */
+    private String domain;
+
+    /**
+     * AccessKey / AccessKeyId / SecretId
+     */
     private String accessKey;
+
+    /**
+     * SecretKey / AccessKeySecret
+     */
     private String secretKey;
+
+    /**
+     * SDK 连接地址
+     */
     private String endpoint;
+
+    /**
+     * 桶名称
+     */
     private String bucketName;
+
+    /**
+     * 图片目录
+     */
+    private String imagePath;
+
+    /**
+     * 文件目录
+     */
+    private String filePath;
+
+    /**
+     * 视频目录
+     */
+    private String videoPath;
+
+    /**
+     * 非永久文件过期天数
+     */
+    private Integer expireIn;
+
+    /**
+     * 地域：腾讯云如 ap-guangzhou；七牛如 huadong/huabei/huanan/auto
+     */
+    private String region;
 }

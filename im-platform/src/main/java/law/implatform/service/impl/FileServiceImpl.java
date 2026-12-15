@@ -25,8 +25,8 @@ public class FileServiceImpl extends ServiceImpl<FileInfoMapper, FileInfo> imple
 
     @Override
     public UploadImageVO uploadImage(MultipartFile file) {
-        String url = fileStorageAPI.upload(file);
-        log.info("xxxxxx {}", url);
+        String url = fileStorageAPI.upload("/image/", file);
+        log.info("获取到上传图片的路径 {}", url);
         UploadImageVO uploadImageVO = new UploadImageVO();
         uploadImageVO.setOriginUrl(url);
         uploadImageVO.setThumbUrl(url);
