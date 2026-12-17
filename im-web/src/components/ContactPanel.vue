@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { NButton, NCheckbox, NCheckboxGroup, NEmpty, NInput, NModal, NScrollbar, useMessage } from 'naive-ui'
+import { NButton, NCheckbox, NCheckboxGroup, NEmpty, NInput, NModal, NPopconfirm, NScrollbar, NSwitch, useMessage } from 'naive-ui'
 import { api } from '@/api'
 import { useAppStore } from '@/stores/app'
 import type { FriendVO, UserVO } from '@/types/api'
@@ -160,6 +160,53 @@ async function createGroup() {
     message.error(error instanceof Error ? error.message : '创建失败')
   } finally {
     creatingGroup.value = false
+  }
+}
+
+const updatingTop = ref(false)
+const updatingDnd = ref(false)
+const deletingFriend = ref(false)
+
+async function toggleFriendTop(val: boolean) {
+  const friend = selectedFriend.value
+  if (!friend || updatingTop.value) return
+  updatingTop.value = true
+  try {
+    await store.setFriendTop(friend.id, val)
+    message.success(val ? '已置顶该好友会话' : '已取消会话置顶')
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '操作失败')
+  } finally {
+    updatingTop.value = false
+  }
+}
+
+async function toggleFriendDnd(val: boolean) {
+  const friend = selectedFriend.value
+  if (!friend || updatingDnd.value) return
+  updatingDnd.value = true
+  try {
+    await store.setFriendDnd(friend.id, val)
+    message.success(val ? '已开启消息免打扰' : '已关闭消息免打扰')
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '操作失败')
+  } finally {
+    updatingDnd.value = false
+  }
+}
+
+async function confirmDeleteFriend() {
+  const friend = selectedFriend.value
+  if (!friend || deletingFriend.value) return
+  deletingFriend.value = true
+  try {
+    await store.deleteFriend(friend.id)
+    message.success(`已解除与 ${friend.nickName} 的好友关系`)
+    activeView.value = store.friends.length ? String(store.friends[0].id) : 'requests'
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '删除好友失败')
+  } finally {
+    deletingFriend.value = false
   }
 }
 
@@ -370,7 +417,7 @@ function notReady(name: string) {
             :size="76"
           />
           <div class="min-w-0">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <h2 class="m-0 truncate text-xl font-bold text-ink">{{ selectedFriend.nickName }}</h2>
               <span
                 class="rounded-full px-2.5 py-0.5 text-xs font-medium"
@@ -381,6 +428,13 @@ function notReady(name: string) {
                 "
               >
                 {{ store.isOnline(selectedFriend.id) ? '在线' : '离线' }}
+              </span>
+              <span
+                v-for="terminal in store.onlineTerminalLabels(selectedFriend.id)"
+                :key="terminal"
+                class="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400"
+              >
+                {{ terminal }}
               </span>
             </div>
             <div class="mt-1 font-mono text-xs text-muted">
@@ -398,9 +452,23 @@ function notReady(name: string) {
             <span class="text-muted">个性签名</span>
             <span class="text-ink">{{ selectedFriendInfo?.signature || '这个人很懒，什么都没留下' }}</span>
           </div>
-          <div class="flex justify-between border-b border-line/70 py-2.5">
-            <span class="text-muted">消息置顶</span>
-            <span class="text-ink">{{ selectedFriend.isTop ? '已置顶' : '未置顶' }}</span>
+          <div class="flex items-center justify-between border-b border-line/70 py-2">
+            <span class="text-muted">会话置顶</span>
+            <n-switch
+              size="small"
+              :value="Boolean(selectedFriend.isTop)"
+              :loading="updatingTop"
+              @update:value="toggleFriendTop"
+            />
+          </div>
+          <div class="flex items-center justify-between border-b border-line/70 py-2">
+            <span class="text-muted">消息免打扰</span>
+            <n-switch
+              size="small"
+              :value="Boolean(selectedFriend.isDnd)"
+              :loading="updatingDnd"
+              @update:value="toggleFriendDnd"
+            />
           </div>
         </div>
 
@@ -426,6 +494,26 @@ function notReady(name: string) {
             <span class="i-lucide-video" />
             <span>视频</span>
           </button>
+        </div>
+
+        <div class="pt-1">
+          <n-popconfirm
+            :show-icon="false"
+            positive-text="确认删除"
+            negative-text="取消"
+            @positive-click="confirmDeleteFriend"
+          >
+            <template #trigger>
+              <button
+                :disabled="deletingFriend"
+                class="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 py-2.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100 disabled:opacity-50 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20"
+              >
+                <span class="i-lucide-user-x" />
+                <span>{{ deletingFriend ? '正在删除…' : '删除好友' }}</span>
+              </button>
+            </template>
+            删除后将解除与 {{ selectedFriend.nickName }} 的好友关系，确认删除？
+          </n-popconfirm>
         </div>
       </div>
 

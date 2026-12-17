@@ -6,8 +6,10 @@ import {
   NCheckboxGroup,
   NEmpty,
   NModal,
+  NPopconfirm,
   NPopover,
   NScrollbar,
+  NSwitch,
   NTooltip,
   useMessage
 } from 'naive-ui'
@@ -159,8 +161,59 @@ const headerStatus = computed(() => {
   if (conversation.value.kind === 'group') {
     return `${onlineMemberCount.value || 1} 人在线 · 共 ${members.value.length} 人`
   }
-  return store.isOnline(conversation.value.id) ? '在线' : '离线'
+  if (!store.isOnline(conversation.value.id)) return '离线'
+  const terminals = store.onlineTerminalLabels(conversation.value.id)
+  return terminals.length ? `在线 · ${terminals.join(' / ')}` : '在线'
 })
+
+const activeFriend = computed(() => {
+  if (!conversation.value || isGroup.value) return null
+  return store.friends.find((f) => String(f.id) === String(conversation.value?.id)) || null
+})
+
+const updatingFriendTop = ref(false)
+const updatingFriendDnd = ref(false)
+const deletingFriend = ref(false)
+
+async function toggleChatFriendTop(val: boolean) {
+  if (!activeFriend.value || updatingFriendTop.value) return
+  updatingFriendTop.value = true
+  try {
+    await store.setFriendTop(activeFriend.value.id, val)
+    message.success(val ? '已置顶该会话' : '已取消置顶')
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '操作失败')
+  } finally {
+    updatingFriendTop.value = false
+  }
+}
+
+async function toggleChatFriendDnd(val: boolean) {
+  if (!activeFriend.value || updatingFriendDnd.value) return
+  updatingFriendDnd.value = true
+  try {
+    await store.setFriendDnd(activeFriend.value.id, val)
+    message.success(val ? '已开启免打扰' : '已关闭免打扰')
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '操作失败')
+  } finally {
+    updatingFriendDnd.value = false
+  }
+}
+
+async function confirmDeleteChatFriend() {
+  if (!activeFriend.value || deletingFriend.value) return
+  deletingFriend.value = true
+  try {
+    const name = activeFriend.value.nickName
+    await store.deleteFriend(activeFriend.value.id)
+    message.success(`已解除与 ${name} 的好友关系`)
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '删除好友失败')
+  } finally {
+    deletingFriend.value = false
+  }
+}
 
 const isOwner = computed(() => Boolean(groupInfo.value?.ownerId)
   && String(groupInfo.value?.ownerId) === String(store.currentUser?.id || ''))
@@ -358,6 +411,11 @@ function notReady(name: string) {
                   <span v-if="isGroup && members.length" class="font-normal text-muted">({{ members.length }})</span>
                 </h2>
                 <span
+                  v-if="conversation.dnd"
+                  class="i-lucide-bell-off text-xs text-muted"
+                  title="已开启免打扰"
+                />
+                <span
                   v-if="isGroup && muteAll"
                   class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400"
                 >
@@ -418,6 +476,54 @@ function notReady(name: string) {
               </template>
               搜索聊天记录
             </n-tooltip>
+
+            <n-popover v-if="!isGroup && activeFriend" trigger="click" placement="bottom-end" :width="236">
+              <template #trigger>
+                <button class="flex h-9 w-9 items-center justify-center rounded-xl transition hover:bg-soft hover:text-ink" title="好友设置">
+                  <span class="i-lucide-sliders-horizontal text-base" />
+                </button>
+              </template>
+              <div class="space-y-3 py-1 text-xs">
+                <div class="font-semibold text-ink">好友设置</div>
+                <div class="flex items-center justify-between">
+                  <span class="text-muted">会话置顶</span>
+                  <n-switch
+                    size="small"
+                    :value="Boolean(activeFriend.isTop)"
+                    :loading="updatingFriendTop"
+                    @update:value="toggleChatFriendTop"
+                  />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-muted">消息免打扰</span>
+                  <n-switch
+                    size="small"
+                    :value="Boolean(activeFriend.isDnd)"
+                    :loading="updatingFriendDnd"
+                    @update:value="toggleChatFriendDnd"
+                  />
+                </div>
+                <div class="border-t border-line pt-2.5">
+                  <n-popconfirm
+                    :show-icon="false"
+                    positive-text="确认删除"
+                    negative-text="取消"
+                    @positive-click="confirmDeleteChatFriend"
+                  >
+                    <template #trigger>
+                      <button
+                        :disabled="deletingFriend"
+                        class="flex w-full items-center justify-center gap-1.5 rounded-lg bg-rose-50 py-1.5 font-medium text-rose-600 transition hover:bg-rose-100 disabled:opacity-50 dark:bg-rose-500/15 dark:text-rose-400"
+                      >
+                        <span class="i-lucide-user-x" />
+                        <span>{{ deletingFriend ? '正在删除…' : '删除好友' }}</span>
+                      </button>
+                    </template>
+                    删除后将解除与 {{ activeFriend.nickName }} 的好友关系，确认删除？
+                  </n-popconfirm>
+                </div>
+              </div>
+            </n-popover>
           </div>
         </header>
 

@@ -1,6 +1,8 @@
 import { httpDelete, httpGet, httpPost, httpPut } from './request'
 import type {
+  FriendDndDTO,
   FriendRequestVO,
+  FriendTopDTO,
   FriendVO,
   GroupInviteDTO,
   GroupMemberVO,
@@ -14,6 +16,7 @@ import type {
   PrivateMessageVO,
   RegisterDTO,
   UploadImageVO,
+  UserOnlineVO,
   UserProfileDTO,
   UserVO
 } from '@/types/api'
@@ -60,13 +63,17 @@ export const realApi = {
   },
   friend: {
     list: (version = 0) => httpGet<FriendVO[]>('/api/friend/list', { version }),
+    online: () => httpGet<UserOnlineVO[]>('/api/friend/online'),
     find: (friendId: string) =>
       httpGet<FriendVO>(`/api/friend/find/${encodeURIComponent(friendId)}`),
     requestAdd: (toUserId: string, message?: string) =>
       httpPost<unknown>('/api/friend/request/add', { toUserId, message }),
     requestHandle: (fromUserId: string, status: 1 | 2) =>
       httpPost<unknown>('/api/friend/request/handle', { fromUserId, status }),
-    requestList: () => httpGet<FriendRequestVO[]>('/api/friend/request/list')
+    requestList: () => httpGet<FriendRequestVO[]>('/api/friend/request/list'),
+    delete: (friendId: string) => httpDelete<null>(`/api/friend/delete/${encodeURIComponent(friendId)}`),
+    setDnd: (dto: FriendDndDTO) => httpPut<null>('/api/friend/dnd', dto),
+    setTop: (dto: FriendTopDTO) => httpPut<null>('/api/friend/top', dto)
   },
   message: {
     sendPrivate: (dto: PrivateMessageDTO) => httpPost<PrivateMessageVO>('/message/private/send', dto),

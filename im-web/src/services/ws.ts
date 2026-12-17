@@ -22,6 +22,9 @@ export interface SocketCallbacks {
   onGroupMessage?: (message: GroupMessageVO) => void
   onSystemMessage?: (data: unknown) => void
   onFriendStatus?: (status: FriendStatusData) => void
+  onFriendDelete?: (friendId: string) => void
+  onFriendDnd?: (friendId: string, isDnd: boolean) => void
+  onFriendTop?: (friendId: string, isTop: boolean) => void
 }
 
 function parseFrame(text: string): IMSendInfo | null {
@@ -141,7 +144,10 @@ export class ImSocketClient {
       case 3: {
         const message = data as unknown as PrivateMessageVO
         if (!message) break
-        if (Number(message.type) === 82) {
+        const msgType = Number(message.type)
+        if (msgType === 81) {
+          if (message.sendId != null) this.callbacks.onFriendDelete?.(String(message.sendId))
+        } else if (msgType === 82) {
           try {
             const payload = JSON.parse(message.content) as Record<string, unknown> | null
             if (!payload || typeof payload.online !== 'boolean') break
@@ -152,6 +158,14 @@ export class ImSocketClient {
             this.callbacks.onFriendStatus?.({ userId: String(userId), terminal, online: payload.online })
           } catch {
             // 状态帧内容非法时忽略
+          }
+        } else if (msgType === 83) {
+          if (message.recvId != null) {
+            this.callbacks.onFriendDnd?.(String(message.recvId), String(message.content) === 'true')
+          }
+        } else if (msgType === 84) {
+          if (message.recvId != null) {
+            this.callbacks.onFriendTop?.(String(message.recvId), String(message.content) === 'true')
           }
         } else {
           this.callbacks.onPrivateMessage?.(message)

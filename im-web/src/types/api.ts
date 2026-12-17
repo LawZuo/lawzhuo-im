@@ -62,6 +62,22 @@ export interface FriendVO {
   version?: number
 }
 
+export interface UserOnlineVO {
+  userId: string
+  terminal: number
+  online: boolean
+}
+
+export interface FriendDndDTO {
+  friendId: string
+  isDnd: boolean
+}
+
+export interface FriendTopDTO {
+  friendId: string
+  isTop: boolean
+}
+
 export interface FriendRequestVO {
   /** 系统消息事件码：10=好友申请（后端 SystemType.FRIEND_REQUEST） */
   code?: number

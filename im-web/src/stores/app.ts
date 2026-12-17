@@ -18,7 +18,7 @@ import type { AppTab, ChatMessage, Conversation, ThemePreset } from '@/types/cha
 import { applyBrandColor } from '@/utils/color'
 import { nextLocalId, randomDeviceId } from '@/utils/id'
 import { formatMessagePreview, MAX_FILE_NAME_LENGTH, MAX_UPLOAD_SIZE, MESSAGE_TYPE } from '@/utils/message'
-import { normalizeTerminal } from '@/utils/presence'
+import { normalizeTerminal, terminalLabel } from '@/utils/presence'
 
 const THEME_COLOR_KEY = 'im-web-theme-color'
 const DARK_KEY = 'im-web-dark'
@@ -329,13 +329,14 @@ export const useAppStore = defineStore('app', () => {
     return list.map((vo) => fromGroupVo(vo, dto.groupId))
   }
 
-  function ensureConversation(id: string, kind: 'private' | 'group', name: string, pinned = false) {
+  function ensureConversation(id: string, kind: 'private' | 'group', name: string, pinned = false, dnd = false) {
     if (!conversations.value.some((item) => item.id === id)) {
       conversations.value.push({
         id,
         kind,
         name,
         pinned,
+        dnd,
         online: kind === 'private' ? isOnline(id) : undefined,
         unread: 0
       })
@@ -346,8 +347,15 @@ export const useAppStore = defineStore('app', () => {
     const list = await api.friend.list()
     friends.value = list.filter((friend) => !friend.deleted)
     for (const friend of friends.value) {
-      ensureConversation(friend.id, 'private', friend.nickName, friend.isTop)
+      ensureConversation(friend.id, 'private', friend.nickName, Boolean(friend.isTop), Boolean(friend.isDnd))
+      const conversation = conversations.value.find((item) => item.id === friend.id && item.kind === 'private')
+      if (conversation) {
+        conversation.name = friend.nickName
+        conversation.pinned = Boolean(friend.isTop)
+        conversation.dnd = Boolean(friend.isDnd)
+      }
     }
+    sortConversations()
     await refreshFriendPresence().catch(() => undefined)
   }
 
@@ -363,6 +371,13 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  function onlineTerminalLabels(id: string): string[] {
+    return [...(onlineTerminals.value[id] || [])]
+      .sort((a, b) => a - b)
+      .map(terminalLabel)
+      .filter(Boolean)
+  }
+
   async function refreshFriendPresence() {
     const version = ++presenceRequestVersion
     const revision = presenceRevision
@@ -373,12 +388,21 @@ export const useAppStore = defineStore('app', () => {
       if (!friendIds.has(id)) setUserTerminals(id, [])
     }
     if (!ids.length) return
-    const list = await api.user.onlineTerminals(ids)
+    const list = await api.friend.online()
     if (version !== presenceRequestVersion || !userId || currentUser.value?.id !== userId) return
-    const snapshot = new Map(list.map((item) => [String(item.userId), item.terminals]))
+    const snapshot = new Map<string, number[]>()
+    for (const item of list) {
+      if (item.online === false) continue
+      const uid = String(item.userId)
+      const terminal = normalizeTerminal(item.terminal)
+      if (terminal === null) continue
+      const prev = snapshot.get(uid) || []
+      prev.push(terminal)
+      snapshot.set(uid, prev)
+    }
     for (const id of ids) {
       if (!isFriend(id)) continue
-      const terminals = new Set((snapshot.get(id) || []).map(normalizeTerminal).filter((item): item is number => item !== null))
+      const terminals = new Set(snapshot.get(id) || [])
       // HTTP 请求期间到达的 WS 状态优先，逐个终端合并，避免旧快照覆盖新推送。
       for (const terminal of [0, 1, 2]) {
         if ((terminalRevisions.get(`${id}:${terminal}`) || 0) > revision) {
@@ -397,11 +421,12 @@ export const useAppStore = defineStore('app', () => {
       (conversation) => conversation.kind !== 'group' || groupIds.has(conversation.id)
     )
     for (const group of groups.value) {
-      ensureConversation(group.id, 'group', group.showGroupName || group.name, group.isTop)
+      ensureConversation(group.id, 'group', group.showGroupName || group.name, Boolean(group.isTop), Boolean(group.isDnd))
       const conversation = conversations.value.find((item) => item.id === group.id && item.kind === 'group')
       if (conversation) {
         conversation.name = group.showGroupName || group.name
         conversation.pinned = Boolean(group.isTop)
+        conversation.dnd = Boolean(group.isDnd)
       }
       syncGroupUnread(group.id)
     }
@@ -441,7 +466,7 @@ export const useAppStore = defineStore('app', () => {
 
     conversations.value = []
     for (const friend of friends.value) {
-      ensureConversation(friend.id, 'private', friend.nickName, friend.isTop)
+      ensureConversation(friend.id, 'private', friend.nickName, Boolean(friend.isTop), Boolean(friend.isDnd))
     }
     applyGroups(groupList)
 
@@ -562,6 +587,9 @@ export const useAppStore = defineStore('app', () => {
         onForceLogout: handleForceLogout,
         onPrivateMessage: handlePrivateMessage,
         onFriendStatus: handleFriendStatus,
+        onFriendDelete: removeFriendLocally,
+        onFriendDnd: applyFriendDnd,
+        onFriendTop: applyFriendTop,
         onGroupMessage: handleGroupMessage,
         onSystemMessage: (data) => {
           // code=10 好友申请：更新通讯录申请列表，不写入当前会话
@@ -770,6 +798,50 @@ export const useAppStore = defineStore('app', () => {
     await Promise.all([refreshRequests(), refreshFriends()])
   }
 
+  function applyFriendDnd(friendId: string, isDnd: boolean) {
+    const id = String(friendId)
+    const friend = friends.value.find((item) => String(item.id) === id)
+    if (friend) friend.isDnd = isDnd
+    const conversation = conversations.value.find((item) => item.id === id && item.kind === 'private')
+    if (conversation) conversation.dnd = isDnd
+  }
+
+  function applyFriendTop(friendId: string, isTop: boolean) {
+    const id = String(friendId)
+    const friend = friends.value.find((item) => String(item.id) === id)
+    if (friend) friend.isTop = isTop
+    const conversation = conversations.value.find((item) => item.id === id && item.kind === 'private')
+    if (conversation) conversation.pinned = isTop
+    sortConversations()
+  }
+
+  function removeFriendLocally(friendId: string) {
+    const id = String(friendId)
+    friends.value = friends.value.filter((item) => String(item.id) !== id)
+    conversations.value = conversations.value.filter(
+      (item) => !(item.kind === 'private' && item.id === id)
+    )
+    delete messages.value[id]
+    setUserTerminals(id, [])
+    if (activeId.value === id) activeId.value = ''
+    sortConversations()
+  }
+
+  async function deleteFriend(friendId: string) {
+    await api.friend.delete(friendId)
+    removeFriendLocally(friendId)
+  }
+
+  async function setFriendDnd(friendId: string, isDnd: boolean) {
+    await api.friend.setDnd({ friendId, isDnd })
+    applyFriendDnd(friendId, isDnd)
+  }
+
+  async function setFriendTop(friendId: string, isTop: boolean) {
+    await api.friend.setTop({ friendId, isTop })
+    applyFriendTop(friendId, isTop)
+  }
+
   async function createGroup(userIds: string[]) {
     const group = await api.group.create({ userIds })
     ensureConversation(group.id, 'group', group.showGroupName || group.name, group.isTop)
@@ -888,6 +960,7 @@ export const useAppStore = defineStore('app', () => {
     totalUnread,
     selfOnline,
     isOnline,
+    onlineTerminalLabels,
     isFriend,
     friendName,
     userInfo,
@@ -909,6 +982,9 @@ export const useAppStore = defineStore('app', () => {
     loadGroupHistory,
     sendFriendRequest,
     handleFriendRequest,
+    deleteFriend,
+    setFriendDnd,
+    setFriendTop,
     createGroup,
     loadGroupMembers,
     inviteGroupMembers,

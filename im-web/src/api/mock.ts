@@ -1,10 +1,12 @@
 import type {
-  GroupMessageVO,
-  GroupMessageHistoryDTO,
+  FriendDndDTO,
   FriendRequestVO,
+  FriendTopDTO,
   FriendVO,
   GroupInviteDTO,
   GroupMemberVO,
+  GroupMessageHistoryDTO,
+  GroupMessageVO,
   GroupNewDTO,
   GroupVO,
   LoginDTO,
@@ -13,6 +15,7 @@ import type {
   PrivateMessageVO,
   RegisterDTO,
   UploadImageVO,
+  UserOnlineVO,
   UserProfileDTO,
   UserVO
 } from '@/types/api'
@@ -126,6 +129,15 @@ export const mockApi = {
   },
   friend: {
     list: (): Promise<FriendVO[]> => mockDelay(mockFriends.filter((friend) => !friend.deleted)),
+    online: (): Promise<UserOnlineVO[]> =>
+      mockDelay(
+        mockFriends
+          .filter((friend) => !friend.deleted && mockOnlineIds.has(friend.id))
+          .flatMap((friend) => [
+            { userId: friend.id, terminal: 0, online: true },
+            { userId: friend.id, terminal: 2, online: true }
+          ])
+      ),
     find: (friendId: string): Promise<FriendVO> => {
       const friend = findMockFriend(friendId)
       if (!friend) throw new Error('对方不是您的好友')
@@ -168,7 +180,23 @@ export const mockApi = {
       }
       return mockDelay({ success: true })
     },
-    requestList: (): Promise<FriendRequestVO[]> => mockDelay([...mockRequests])
+    requestList: (): Promise<FriendRequestVO[]> => mockDelay([...mockRequests]),
+    delete: (friendId: string): Promise<null> => {
+      const friend = findMockFriend(friendId)
+      if (friend) friend.deleted = true
+      mockOnlineIds.delete(friendId)
+      return mockDelay(null)
+    },
+    setDnd: (dto: FriendDndDTO): Promise<null> => {
+      const friend = findMockFriend(dto.friendId)
+      if (friend) friend.isDnd = dto.isDnd
+      return mockDelay(null)
+    },
+    setTop: (dto: FriendTopDTO): Promise<null> => {
+      const friend = findMockFriend(dto.friendId)
+      if (friend) friend.isTop = dto.isTop
+      return mockDelay(null)
+    }
   },
   message: {
     sendPrivate: (dto: PrivateMessageDTO): Promise<PrivateMessageVO> => {

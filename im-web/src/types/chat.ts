@@ -10,6 +10,7 @@ export interface Conversation {
   lastMessage?: string
   lastTime?: number
   pinned?: boolean
+  dnd?: boolean
 }
 
 export interface ChatMessage {

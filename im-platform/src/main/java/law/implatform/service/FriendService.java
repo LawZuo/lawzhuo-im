@@ -3,6 +3,7 @@ package law.implatform.service;
 import law.imcommon.util.R;
 import law.implatform.entity.Friend;
 import law.implatform.model.dto.FriendAddDTO;
+import law.implatform.model.dto.FriendDndDTO;
 import law.implatform.model.dto.FriendTopDTO;
 import law.implatform.model.dto.FriendUpdateDTO;
 import law.implatform.model.vo.FriendVO;
@@ -41,6 +42,12 @@ public interface FriendService {
      */
     void addFriend(Long userId,Long friendId);
 
+    /**
+     * 查询好友在线的终端列表
+     *
+     * @return
+     */
+    List<UserOnlineVO> findOnlineTerminals();
 
 
 
@@ -95,7 +102,7 @@ public interface FriendService {
      *
      * @param friendId 好友的用户id
      */
-//    void delFriend(Long friendId);
+    void delFriend(Long friendId);
 
     /**
      * 推送在线状态给所有好友
@@ -104,20 +111,16 @@ public interface FriendService {
      * @param friendId 好友id
      * @param terminal 终端类型
      */
-//    void sendOnlineStatus(Long userId, Long friendId, Integer terminal);
+    void sendOnlineStatus(Long userId, Long friendId, Integer terminal);
 
     /**
      * 设置好友会话置顶状态
      * @param dto
      */
-//    void setTop(FriendTopDTO dto);
+    void setTop(FriendTopDTO dto);
 
     /**
-     * 查询好友在线的终端列表
-     *
-     * @return
+     * 免打扰
      */
-//    List<UserOnlineVO> findOnlineTerminals();
-
-
+    void setDnd(FriendDndDTO dto);
 }

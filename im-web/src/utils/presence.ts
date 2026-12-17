@@ -7,3 +7,12 @@ export function normalizeTerminal(value: unknown): number | null {
     default: return null
   }
 }
+
+export function terminalLabel(terminal: number): string {
+  switch (terminal) {
+    case 0: return 'Web'
+    case 1: return 'APP'
+    case 2: return 'PC'
+    default: return ''
+  }
+}

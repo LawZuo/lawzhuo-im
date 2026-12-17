@@ -125,7 +125,8 @@ async function createGroup() {
             />
             <span
               v-if="conversation.unread > 0"
-              class="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold leading-none text-white shadow-sm ring-2 ring-panel"
+              class="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white shadow-sm ring-2 ring-panel"
+              :class="conversation.dnd ? 'bg-slate-400 dark:bg-slate-600' : 'bg-rose-500'"
             >
               {{ conversation.unread > 99 ? '99+' : conversation.unread }}
             </span>
@@ -136,6 +137,7 @@ async function createGroup() {
               <div class="flex min-w-0 items-center gap-1">
                 <span class="truncate text-xs font-semibold text-ink">{{ conversation.name }}</span>
                 <span v-if="conversation.pinned" class="i-lucide-pin shrink-0 text-[10px] text-brand" />
+                <span v-if="conversation.dnd" class="i-lucide-bell-off shrink-0 text-[10px] text-muted" title="已开启免打扰" />
               </div>
               <span class="shrink-0 text-[11px] text-muted">{{ formatListTime(conversation.lastTime) }}</span>
             </div>

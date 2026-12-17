@@ -3,6 +3,7 @@ package law.implatform.service.impl;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import law.imclient.IMClient;
@@ -21,6 +22,8 @@ import law.implatform.enums.MessageType;
 import law.implatform.exception.GlobalException;
 import law.implatform.mapper.FriendMapper;
 import law.implatform.mapper.UserMapper;
+import law.implatform.model.dto.FriendDndDTO;
+import law.implatform.model.dto.FriendTopDTO;
 import law.implatform.model.vo.FriendVO;
 import law.implatform.model.vo.PrivateMessageVO;
 import law.implatform.model.vo.UserOnlineVO;
@@ -80,6 +83,54 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setSendToSelf(false);
         imClient.sendBatchPrivateMessage((sendMessage));
     }
+
+    @Override
+    public void sendOnlineStatus(Long userId, Long friendId, Integer terminal) {
+        UserOnlineVO vo = new UserOnlineVO();
+        vo.setUserId(userId);
+        vo.setTerminal(terminal);
+        vo.setOnline(imClient.isOnline(userId, IMTerminalType.fromCode(terminal)));
+        PrivateMessageVO msgInfo = new PrivateMessageVO();
+        msgInfo.setSendId(userId);
+        msgInfo.setRecvId(friendId);
+        msgInfo.setSendTime(new Date());
+        msgInfo.setType(MessageType.FRIEND_ONLINE.code());
+        msgInfo.setContent(JSON.toJSONString(vo));
+        IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
+        sendMessage.setSender(new IMUserInfo(userId, IMTerminalType.UNKNOW.code()));
+        sendMessage.setRecvId(friendId);
+        sendMessage.setData(msgInfo);
+        sendMessage.setSendResult(false);
+        sendMessage.setSendToSelf(false);
+        imClient.sendPrivateMessage(sendMessage);
+    }
+
+    @Override
+    public void setTop(FriendTopDTO dto) {
+        Long userId = SecurityUtils.getUserId();
+        LambdaUpdateWrapper<Friend> wrapper = Wrappers.lambdaUpdate();
+        wrapper.eq(Friend::getUserId, userId);
+        wrapper.eq(Friend::getFriendId, dto.getFriendId());
+        wrapper.set(Friend::getIsTop, dto.getIsTop());
+        wrapper.set(Friend::getVersion, getNextVersion());
+        this.update(wrapper);
+        // 推送同步消息
+        sendSyncTopMessage(dto.getFriendId(), dto.getIsTop());
+    }
+
+    @Override
+    public void setDnd(FriendDndDTO dto) {
+        Long userId = SecurityUtils.getUserId();
+        LambdaUpdateWrapper<Friend> wrapper = Wrappers.lambdaUpdate();
+        wrapper.eq(Friend::getUserId, userId);
+        wrapper.eq(Friend::getFriendId, dto.getFriendId());
+        wrapper.set(Friend::getIsDnd, dto.getIsDnd());
+        wrapper.set(Friend::getVersion, getNextVersion());
+        this.update(wrapper);
+        // 推送同步消息
+        sendSyncDndMessage(dto.getFriendId(), dto.getIsDnd());
+    }
+
 
     private List<Long> loadAllFriendIds(Long userId) {
         LambdaQueryWrapper<Friend> wrapper = Wrappers.lambdaQuery();
@@ -146,6 +197,26 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendAddTipMessage(userId, friendId);
     }
 
+    @Override
+    public List<UserOnlineVO> findOnlineTerminals() {
+        // 1. 查询好友id列表
+        List<Long> friendIds = findFriendIds();
+
+        // 2. 查询在线的好友终端
+        Map<Long, List<IMTerminalType>> onlineMap = imClient.getOnlineTerminal(friendIds);
+
+        // 3. 返回VO
+        ArrayList<UserOnlineVO> vos = new ArrayList<>();
+        onlineMap.forEach((userId, terminals) -> terminals.forEach(terminal -> {
+            UserOnlineVO vo = new UserOnlineVO();
+            vo.setUserId(userId);
+            vo.setTerminal(terminal.code());
+            vo.setOnline(true);
+            vos.add(vo);
+        }));
+        return vos;
+    }
+
     /**
      * ===================================
      */
@@ -192,27 +263,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         friend.setFriendNickName(friendInfo.getNickName());
         friend.setDeleted(false);
         this.saveOrUpdate(friend);
-        // 推送同步消息
-//        sendSyncDndMessage(dto.getFriendId(), dto.getIsDnd());
     }
-
-//    @Override
-//    public List<UserOnlineVO> findOnlineTerminals() {
-//        // 查询好友id列表
-//        List<Long> ids = findFriendIds();
-//        // 查询在线的好友终端
-//        Map<Long, List<IMTerminalType>> onlineMap = imClient.getOnlineTerminal(ids);
-//        // 返回vo
-//        List<UserOnlineVO> vos = new ArrayList<>();
-//        onlineMap.forEach((userId, terminals) -> terminals.forEach(terminal -> {
-//            UserOnlineVO vo = new UserOnlineVO();
-//            vo.setUserId(userId);
-//            vo.setTerminal(terminal.code());
-//            vo.setOnline(true);
-//            vos.add(vo);
-//        }));
-//        return vos;
-//    }
 
     /**
      * 单向解除好友关系
@@ -220,18 +271,18 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
      * @param userId   用户id
      * @param friendId 好友的用户id
      */
-//    @CacheEvict(key = "#userId+':'+#friendId")
-//    public void unbindFriend(Long userId, Long friendId) {
-//        // 逻辑删除
-//        LambdaUpdateWrapper<Friend> wrapper = new LambdaUpdateWrapper<>();
-//        wrapper.eq(Friend::getUserId, userId);
-//        wrapper.eq(Friend::getFriendId, friendId);
-//        wrapper.set(Friend::getDeleted, true);
-//        wrapper.set(Friend::getVersion, getNextVersion());
-//        this.update(wrapper);
-//        // 推送好友变化信息
-//        sendDelFriendMessage(userId, friendId);
-//    }
+    @CacheEvict(key = "#userId+':'+#friendId")
+    public void unbindFriend(Long userId, Long friendId) {
+        // 逻辑删除
+        LambdaUpdateWrapper<Friend> wrapper = Wrappers.lambdaUpdate();
+        wrapper.eq(Friend::getUserId, userId);
+        wrapper.eq(Friend::getFriendId, friendId);
+        wrapper.set(Friend::getDeleted, true);
+        wrapper.set(Friend::getVersion, getNextVersion());
+        this.update(wrapper);
+        // 推送好友变化信息
+        sendDelFriendMessage(userId, friendId);
+    }
 
     /**
      * 查当前用户名下、未删除的好友记录
@@ -267,6 +318,22 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
             redisTemplate.opsForValue().set(key, version);
             return version;
         }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @Override
+    public void delFriend(Long friendId) {
+        Long userId = SecurityUtils.getUserId();
+        // 互相解除好友关系
+        FriendServiceImpl proxy = (FriendServiceImpl) AopContext.currentProxy();
+        proxy.unbindFriend(userId, friendId);
+        proxy.unbindFriend(friendId, userId);
+
+        // 推送接触好友提示
+        sendDelTipMessage(friendId);
+        // 模拟对方向我推送在线状态
+        IMTerminalType.codes().forEach(terminal -> sendOnlineStatus(friendId, userId, terminal));
+        log.info("删除好友，用户id:{},好友id:{}", userId, friendId);
     }
 
     void sendAddTipMessage(Long userId, Long friendId) {
@@ -315,5 +382,76 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         vo.setIsTop(f.getIsTop());
         vo.setVersion(f.getVersion());
         return vo;
+    }
+
+    void sendDelFriendMessage(Long userId, Long friendId) {
+        // 推送好友状态信息
+        PrivateMessageVO msgInfo = new PrivateMessageVO();
+        msgInfo.setSendId(friendId);
+        msgInfo.setRecvId(userId);
+        msgInfo.setSendTime(new Date());
+        msgInfo.setType(MessageType.FRIEND_DEL.code());
+
+        IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
+        sendMessage.setSender(new IMUserInfo(friendId, IMTerminalType.UNKNOW.code()));
+        sendMessage.setRecvId(userId);
+        sendMessage.setData(msgInfo);
+        sendMessage.setSendToSelf(false);
+        sendMessage.setSendResult(false);
+        imClient.sendPrivateMessage(sendMessage);
+    }
+
+    void sendDelTipMessage(Long friendId) {
+        UserSession session = SecurityUtils.getSession();
+        // 推送好友状态信息
+        PrivateMessage message = new PrivateMessage();
+        message.setSendId(session.getUserId());
+        message.setRecvId(friendId);
+        message.setConvKey(ConvUtil.buildConvKey(message.getSendId(), message.getRecvId()));
+        message.setSendTime(new Date());
+        message.setType(MessageType.TIP_TEXT.code());
+        message.setStatus(MessageStatus.PENDING.code());
+        message.setContent("你们的好友关系已被解除");
+        privateMessageService.saveMessage(message);
+        // 推送
+        PrivateMessageVO messageInfo = new PrivateMessageVO();
+        BeanUtils.copyProperties(message, PrivateMessageVO.class);
+        IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
+        sendMessage.setSender(new IMUserInfo(friendId, IMTerminalType.UNKNOW.code()));
+        sendMessage.setRecvId(friendId);
+        sendMessage.setData(messageInfo);
+        imClient.sendPrivateMessage(sendMessage);
+    }
+
+    void sendSyncDndMessage(Long friendId, Boolean isDnd) {
+        // 同步免打扰状态到其他终端
+        UserSession session = SecurityUtils.getSession();
+        PrivateMessageVO msgInfo = new PrivateMessageVO();
+        msgInfo.setSendId(session.getUserId());
+        msgInfo.setRecvId(friendId);
+        msgInfo.setSendTime(new Date());
+        msgInfo.setType(MessageType.FRIEND_DND.code());
+        msgInfo.setContent(isDnd.toString());
+        IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
+        sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
+        sendMessage.setData(msgInfo);
+        sendMessage.setSendToSelf(true);
+        imClient.sendPrivateMessage(sendMessage);
+    }
+
+    void sendSyncTopMessage(Long friendId, Boolean isTop) {
+        // 同步置顶状态到其他终端
+        UserSession session = SecurityUtils.getSession();
+        PrivateMessageVO msgInfo = new PrivateMessageVO();
+        msgInfo.setSendId(session.getUserId());
+        msgInfo.setRecvId(friendId);
+        msgInfo.setSendTime(new Date());
+        msgInfo.setType(MessageType.FRIEND_TOP.code());
+        msgInfo.setContent(isTop.toString());
+        IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
+        sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
+        sendMessage.setData(msgInfo);
+        sendMessage.setSendToSelf(true);
+        imClient.sendPrivateMessage(sendMessage);
     }
 }
