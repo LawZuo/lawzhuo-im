@@ -261,6 +261,70 @@ async function send() {
   }
 }
 
+const imageInput = ref<HTMLInputElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+const uploadingKind = ref<'image' | 'file' | null>(null)
+const mutedForMe = computed(() => isGroup.value && muteAll.value && !isOwner.value)
+
+async function handleImageSelected(file: File | undefined) {
+  if (!file || uploadingKind.value) return
+  if (mutedForMe.value) {
+    message.warning('当前已开启全员禁言')
+    return
+  }
+  uploadingKind.value = 'image'
+  try {
+    await store.sendImage(file, isGroup.value && receiptRequested.value)
+    scrollToBottom()
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '图片发送失败')
+  } finally {
+    uploadingKind.value = null
+  }
+}
+
+async function onImageInputChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  await handleImageSelected(file)
+}
+
+async function onFileInputChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || uploadingKind.value) return
+  if (mutedForMe.value) {
+    message.warning('当前已开启全员禁言')
+    return
+  }
+  uploadingKind.value = 'file'
+  try {
+    await store.sendFile(file, isGroup.value && receiptRequested.value)
+    scrollToBottom()
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '文件发送失败')
+  } finally {
+    uploadingKind.value = null
+  }
+}
+
+function handlePaste(event: ClipboardEvent) {
+  const items = event.clipboardData?.items
+  if (!items) return
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      if (file) {
+        event.preventDefault()
+        void handleImageSelected(file)
+        return
+      }
+    }
+  }
+}
+
 function startChatWith(member: GroupMemberItem) {
   store.openConversation(member.id)
   selectedMember.value = null
@@ -414,12 +478,29 @@ function notReady(name: string) {
                   </button>
                 </div>
               </n-popover>
-              <button class="icon-btn h-7 w-7 text-base text-muted" title="发送图片" @click="notReady('发送图片')">
-                <span class="i-lucide-image" />
+              <button
+                type="button"
+                class="icon-btn h-7 w-7 text-base text-muted disabled:cursor-not-allowed disabled:opacity-45"
+                title="发送图片"
+                :disabled="Boolean(uploadingKind) || mutedForMe"
+                @click="imageInput?.click()"
+              >
+                <span :class="uploadingKind === 'image' ? 'i-lucide-loader-circle animate-spin text-brand' : 'i-lucide-image'" />
               </button>
-              <button class="icon-btn h-7 w-7 text-base text-muted" title="发送文件" @click="notReady('发送文件')">
-                <span class="i-lucide-paperclip" />
+              <button
+                type="button"
+                class="icon-btn h-7 w-7 text-base text-muted disabled:cursor-not-allowed disabled:opacity-45"
+                title="发送文件"
+                :disabled="Boolean(uploadingKind) || mutedForMe"
+                @click="fileInput?.click()"
+              >
+                <span :class="uploadingKind === 'file' ? 'i-lucide-loader-circle animate-spin text-brand' : 'i-lucide-paperclip'" />
               </button>
+              <input ref="imageInput" type="file" accept="image/*" class="hidden" @change="onImageInputChange">
+              <input ref="fileInput" type="file" class="hidden" @change="onFileInputChange">
+              <span v-if="uploadingKind" class="text-[11px] text-brand">
+                {{ uploadingKind === 'image' ? '正在上传图片…' : '正在上传文件…' }}
+              </span>
               <n-checkbox v-if="isGroup" v-model:checked="receiptRequested" size="small" class="ml-2 text-xs">
                 回执消息
               </n-checkbox>
@@ -431,13 +512,14 @@ function notReady(name: string) {
                 v-model="draft"
                 rows="2"
                 :placeholder="
-                  isGroup && muteAll && !isOwner
+                  mutedForMe
                     ? '🔇 当前已开启全员禁言（仅群主/管理员可发言）'
                     : `输入消息到 ${conversation.name}...`
                 "
-                :disabled="isGroup && muteAll && !isOwner"
+                :disabled="mutedForMe"
                 class="flex-1 resize-none bg-transparent px-1 py-1 text-xs leading-relaxed text-ink placeholder-muted outline-none disabled:cursor-not-allowed"
                 @keydown="handleKeydown"
+                @paste="handlePaste"
               />
               <button
                 :disabled="!draft.trim() || (isGroup && muteAll && !isOwner)"

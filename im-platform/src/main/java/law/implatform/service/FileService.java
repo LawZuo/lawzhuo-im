@@ -11,5 +11,5 @@ public interface FileService extends IService<FileInfo> {
     String uploadFile(MultipartFile file);
 
     // 上传图片
-    UploadImageVO uploadImage(MultipartFile file);
+    UploadImageVO uploadImage(MultipartFile file,Boolean isPermanent,Long thumbSize);
 }

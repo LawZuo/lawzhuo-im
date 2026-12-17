@@ -10,12 +10,16 @@ import law.implatform.exception.GlobalException;
 import law.implatform.mapper.UserMapper;
 import law.implatform.model.dto.ModifyPwdDTO;
 import law.implatform.model.vo.OnlineTerminalVO;
+import law.implatform.model.vo.UploadImageVO;
 import law.implatform.model.vo.UserVO;
+import law.implatform.service.FileService;
 import law.implatform.service.UserService;
+import law.implatform.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +32,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     private final UserMapper userMapper;
     private final IMClient imClient;
+    private final FileService fileService;
 
     @Override
     public Long create(User user) {
@@ -86,5 +91,22 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
 
         return vos;
+    }
+
+    @Override
+    public UploadImageVO uploadAvatar(MultipartFile file) {
+        Long userId = SecurityUtils.getUserId();
+        User existing = userMapper.selectById(userId);
+        if (existing == null) {
+            throw new GlobalException("用户不存在");
+        }
+        UploadImageVO vo = fileService.uploadImage(file, true, 50L);
+        User update = new User();
+        update.setId(userId);
+        update.setHeadImage(vo.getOriginUrl());
+        update.setHeadImageThumb(vo.getThumbUrl());
+        userMapper.updateById(update);
+        log.info("用户头像更新成功, userId:{}, url:{}", userId, vo.getOriginUrl());
+        return vo;
     }
 }

@@ -3,7 +3,9 @@ package law.implatform.service;
 import law.implatform.entity.User;
 import law.implatform.model.dto.ModifyPwdDTO;
 import law.implatform.model.vo.OnlineTerminalVO;
+import law.implatform.model.vo.UploadImageVO;
 import law.implatform.model.vo.UserVO;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -43,4 +45,9 @@ public interface UserService {
      * 获取用户在线的终端类型
      */
     List<OnlineTerminalVO> getOnlineTerminals(String userIds);
+
+    /**
+     * 上传并更新当前用户头像
+     */
+    UploadImageVO uploadAvatar(MultipartFile file);
 }

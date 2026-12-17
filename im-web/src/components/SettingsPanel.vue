@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { NButton, NModal, NScrollbar, NSlider, NSwitch, useMessage } from 'naive-ui'
 import { api, API_BASE_URL } from '@/api'
 import { themePresets, useAppStore } from '@/stores/app'
+import { MAX_FILE_NAME_LENGTH, MAX_UPLOAD_SIZE } from '@/utils/message'
 import QrCodeBox from './QrCodeBox.vue'
 import UserAvatar from './UserAvatar.vue'
 
@@ -91,15 +92,27 @@ async function onAvatarChange(event: Event) {
     message.warning('图片文件不能为空')
     return
   }
+  if (file.size > MAX_UPLOAD_SIZE) {
+    message.warning('图片大小不能超过 20MB')
+    return
+  }
+  if (file.name.length > MAX_FILE_NAME_LENGTH) {
+    message.warning(`文件名长度不能超过 ${MAX_FILE_NAME_LENGTH} 个字符`)
+    return
+  }
   const user = store.currentUser
   uploadingAvatar.value = true
   try {
-    const image = await api.upload.avatar(file)
+    const image = await api.user.uploadAvatar(file)
     if (store.currentUser !== user) return
     if (!image.originUrl || !image.thumbUrl) throw new Error('上传结果缺少图片地址，请重试')
     profileForm.headImage = image.originUrl
     profileForm.headImageThumb = image.thumbUrl
-    message.success('头像已上传，点击“保存修改”生效')
+    if (user) {
+      user.headImage = image.originUrl
+      user.headImageThumb = image.thumbUrl
+    }
+    message.success('头像已更新')
   } catch (error) {
     message.error(error instanceof Error ? error.message : '头像上传失败，请重试')
   } finally {
@@ -244,7 +257,7 @@ function reconnect() {
               <n-button size="small" :loading="uploadingAvatar" :disabled="savingProfile" @click="avatarInput?.click()">
                 {{ uploadingAvatar ? '上传中…' : '上传头像' }}
               </n-button>
-              <p class="m-0 text-muted">选择图片上传，预览后点击“保存修改”生效</p>
+              <p class="m-0 text-muted">选择图片上传，上传后立即生效</p>
             </div>
             <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatarChange">
           </div>

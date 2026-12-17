@@ -21,4 +21,18 @@ public class Constant {
      * 大群人数上限
      */
     public static final Long MAX_GROUP_MEMBER = 3000L;
+
+    /**
+     * 最大文件名长度
+     */
+    public static final Long MAX_FILE_NAME_LENGTH = 128L;
+
+    /**
+     * 最大图片上传大小
+     */
+    public static final Long MAX_IMAGE_SIZE = 20 * 1024 * 1024L;
+    /**
+     * 最大上传文件大小
+     */
+    public static final Long MAX_FILE_SIZE = 20 * 1024 * 1024L;
 }

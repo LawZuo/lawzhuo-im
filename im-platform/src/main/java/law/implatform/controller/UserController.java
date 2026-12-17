@@ -6,6 +6,7 @@ import law.imcommon.util.R;
 import law.implatform.entity.User;
 import law.implatform.model.dto.ModifyPwdDTO;
 import law.implatform.model.vo.OnlineTerminalVO;
+import law.implatform.model.vo.UploadImageVO;
 import law.implatform.model.vo.UserVO;
 import law.implatform.util.SecurityUtils;
 import law.implatform.service.UserService;
@@ -14,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -86,6 +88,14 @@ public class UserController {
     public R update(@Valid @RequestBody UserVO vo) {
         userService.update(vo);
         return R.success();
+    }
+
+    /**
+     * 上传用户头像
+     */
+    @PostMapping("/avatar")
+    public R<UploadImageVO> uploadAvatar(@RequestParam("file") MultipartFile file) {
+        return R.success(userService.uploadAvatar(file));
     }
 
     /**

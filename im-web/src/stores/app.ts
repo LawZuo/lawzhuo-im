@@ -17,6 +17,7 @@ import type {
 import type { AppTab, ChatMessage, Conversation, ThemePreset } from '@/types/chat'
 import { applyBrandColor } from '@/utils/color'
 import { nextLocalId, randomDeviceId } from '@/utils/id'
+import { formatMessagePreview, MAX_FILE_NAME_LENGTH, MAX_UPLOAD_SIZE, MESSAGE_TYPE } from '@/utils/message'
 import { normalizeTerminal } from '@/utils/presence'
 
 const THEME_COLOR_KEY = 'im-web-theme-color'
@@ -209,7 +210,7 @@ export const useAppStore = defineStore('app', () => {
     const conversation = conversations.value.find((item) => item.id === chat.conversationId)
     if (!conversation) return
     if (!conversation.lastTime || chat.sendTime >= conversation.lastTime) {
-      conversation.lastMessage = chat.renderAs === 'text' ? chat.content : `[${chat.type === 82 ? '状态' : '提示'}] ${chat.content}`
+      conversation.lastMessage = formatMessagePreview(chat)
       conversation.lastTime = chat.sendTime
     }
     if (incoming && (activeId.value !== chat.conversationId || activeTab.value !== 'chats' || document.visibilityState === 'hidden')) {
@@ -668,10 +669,12 @@ export const useAppStore = defineStore('app', () => {
     })
   }
 
-  async function sendText(rawContent: string, receipt = false) {
-    const conversation = activeConversation.value
-    const content = rawContent.trim()
-    if (!conversation || !content) return
+  async function sendPayload(
+    conversation: Conversation,
+    type: number,
+    content: string,
+    receipt = false
+  ) {
     const localId = nextLocalId()
     const draft: ChatMessage = {
       id: localId,
@@ -680,7 +683,7 @@ export const useAppStore = defineStore('app', () => {
       senderId: String(currentUser.value?.id || ''),
       senderName: currentUser.value?.nickName,
       content,
-      type: 0,
+      type,
       direction: 'out',
       status: 0,
       sendTime: Date.now(),
@@ -690,8 +693,8 @@ export const useAppStore = defineStore('app', () => {
 
     try {
       const saved = conversation.kind === 'private'
-        ? await api.message.sendPrivate({ localId, recvId: conversation.id, content, type: 0 })
-        : await api.group.sendMessage({ localId, groupId: conversation.id, content, type: 0, receipt })
+        ? await api.message.sendPrivate({ localId, recvId: conversation.id, content, type })
+        : await api.group.sendMessage({ localId, groupId: conversation.id, content, type, receipt })
       upsertMessage({
         ...draft,
         id: String(saved.id || localId),
@@ -709,6 +712,49 @@ export const useAppStore = defineStore('app', () => {
       upsertMessage({ ...draft, status: 2 })
       throw error
     }
+  }
+
+  async function sendText(rawContent: string, receipt = false) {
+    const conversation = activeConversation.value
+    const content = rawContent.trim()
+    if (!conversation || !content) return
+    await sendPayload(conversation, MESSAGE_TYPE.TEXT, content, receipt)
+  }
+
+  async function sendImage(file: File, receipt = false) {
+    const conversation = activeConversation.value
+    if (!conversation) return
+    if (!file.type.startsWith('image/')) throw new Error('请选择图片文件')
+    if (!file.size) throw new Error('图片文件不能为空')
+    if (file.size > MAX_UPLOAD_SIZE) throw new Error('图片大小不能超过 20MB')
+    if (file.name.length > MAX_FILE_NAME_LENGTH) throw new Error(`文件名长度不能超过 ${MAX_FILE_NAME_LENGTH} 个字符`)
+
+    const uploaded = await api.upload.image(file, { isPermanent: true, thumbSize: 50 })
+    if (!uploaded.originUrl && !uploaded.thumbUrl) throw new Error('图片上传失败，未返回有效地址')
+    const content = JSON.stringify({
+      originUrl: uploaded.originUrl || uploaded.thumbUrl,
+      thumbUrl: uploaded.thumbUrl || uploaded.originUrl,
+      ...(uploaded.width ? { width: uploaded.width } : {}),
+      ...(uploaded.height ? { height: uploaded.height } : {})
+    })
+    await sendPayload(conversation, MESSAGE_TYPE.IMAGE, content, receipt)
+  }
+
+  async function sendFile(file: File, receipt = false) {
+    const conversation = activeConversation.value
+    if (!conversation) return
+    if (!file.size) throw new Error('文件不能为空')
+    if (file.size > MAX_UPLOAD_SIZE) throw new Error('文件大小不能超过 20MB')
+    if (file.name.length > MAX_FILE_NAME_LENGTH) throw new Error(`文件名长度不能超过 ${MAX_FILE_NAME_LENGTH} 个字符`)
+
+    const url = await api.upload.file(file)
+    if (!url) throw new Error('文件上传失败，未返回有效地址')
+    const content = JSON.stringify({
+      name: file.name,
+      size: file.size,
+      url
+    })
+    await sendPayload(conversation, MESSAGE_TYPE.FILE, content, receipt)
   }
 
   async function sendFriendRequest(toUserId: string, message?: string) {
@@ -855,6 +901,8 @@ export const useAppStore = defineStore('app', () => {
     disconnectSocket,
     openConversation,
     sendText,
+    sendImage,
+    sendFile,
     refreshGroupOffline,
     markGroupRead,
     findGroupReadedUsers,

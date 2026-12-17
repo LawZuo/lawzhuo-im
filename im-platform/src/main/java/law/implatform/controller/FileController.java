@@ -22,9 +22,24 @@ public class FileController {
 
     private final FileService fileService;
 
-    @PostMapping("/avatar")
-    public R<UploadImageVO> uploadImage(@RequestParam("file") MultipartFile file) {
-        log.info("上传头像");
-        return R.success(fileService.uploadImage(file));
+    /**
+     * 上传图片
+     * 上传图片,上传后返回原图和缩略图的url
+     */
+    @PostMapping("/image")
+    public R<UploadImageVO> uploadImage(@RequestParam("file") MultipartFile file,
+                                             @RequestParam(defaultValue = "true") Boolean isPermanent,
+                                             @RequestParam(defaultValue = "50") Long thumbSize) {
+        return R.success(fileService.uploadImage(file, isPermanent, thumbSize));
+    }
+
+
+    /**
+     * 上传文件
+     * 上传文件，上传后返回文件url
+     */
+    @PostMapping("/file")
+    public R<String> uploadFile(@RequestParam("file") MultipartFile file) {
+        return R.success(fileService.uploadFile(file));
     }
 }

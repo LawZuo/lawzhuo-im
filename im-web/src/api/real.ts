@@ -25,10 +25,17 @@ export interface OnlineTerminalVO {
 
 export const realApi = {
   upload: {
-    avatar: (file: File) => {
+    image: (file: File, options?: { isPermanent?: boolean; thumbSize?: number }) => {
       const formData = new FormData()
       formData.append('file', file)
-      return httpPost<UploadImageVO>('/upload/avatar', formData)
+      if (options?.isPermanent !== undefined) formData.append('isPermanent', String(options.isPermanent))
+      if (options?.thumbSize !== undefined) formData.append('thumbSize', String(options.thumbSize))
+      return httpPost<UploadImageVO>('/upload/image', formData)
+    },
+    file: (file: File) => {
+      const formData = new FormData()
+      formData.append('file', file)
+      return httpPost<string>('/upload/file', formData)
     }
   },
   auth: {
@@ -39,6 +46,11 @@ export const realApi = {
   },
   user: {
     update: (dto: UserProfileDTO) => httpPut<null>('/api/user/update', dto),
+    uploadAvatar: (file: File) => {
+      const formData = new FormData()
+      formData.append('file', file)
+      return httpPost<UploadImageVO>('/api/user/avatar', formData)
+    },
     self: () => httpGet<UserVO>('/api/user/self'),
     find: (userId: string) => httpGet<UserVO | null>(`/api/user/find/${encodeURIComponent(userId)}`),
     findByUsername: (username: string) =>

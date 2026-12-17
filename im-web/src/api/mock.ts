@@ -55,16 +55,20 @@ const mockReadPositions = new Map<string, string>()
 
 export const mockApi = {
   upload: {
-    avatar: (file: File): Promise<UploadImageVO> => new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => {
-        const url = String(reader.result)
-        resolve({ originUrl: url, thumbUrl: url })
-      }
-      reader.onerror = () => reject(new Error('头像读取失败，请重试'))
-      reader.onabort = () => reject(new Error('头像读取已取消'))
-      reader.readAsDataURL(file)
-    })
+    image: (file: File, _options?: { isPermanent?: boolean; thumbSize?: number }): Promise<UploadImageVO> =>
+      new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file)
+        const img = new Image()
+        img.onload = () => {
+          resolve({ originUrl: url, thumbUrl: url, width: img.naturalWidth, height: img.naturalHeight })
+        }
+        img.onerror = () => {
+          URL.revokeObjectURL(url)
+          reject(new Error('图片读取失败，请重试'))
+        }
+        img.src = url
+      }),
+    file: (file: File): Promise<string> => mockDelay(URL.createObjectURL(file), 180)
   },
   auth: {
     login: (dto: LoginDTO): Promise<LoginVO> =>
@@ -93,6 +97,12 @@ export const mockApi = {
     update: (dto: UserProfileDTO): Promise<null> => {
       Object.assign(mockSelf, dto)
       return mockDelay(null)
+    },
+    uploadAvatar: async (file: File): Promise<UploadImageVO> => {
+      const image = await mockApi.upload.image(file)
+      mockSelf.headImage = image.originUrl
+      mockSelf.headImageThumb = image.thumbUrl
+      return image
     },
     self: (): Promise<UserVO> => mockDelay(mockSelf),
     find: (userId: string): Promise<UserVO | null> => {

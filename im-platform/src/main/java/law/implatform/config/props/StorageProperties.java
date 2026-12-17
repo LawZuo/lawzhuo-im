@@ -20,7 +20,7 @@ public class StorageProperties {
     /**
      * 对外访问根地址（拼文件 URL）
      */
-    private String domain;
+    private String domain = "";
 
     /**
      * AccessKey / AccessKeyId / SecretId
@@ -45,22 +45,22 @@ public class StorageProperties {
     /**
      * 图片目录
      */
-    private String imagePath;
+    private String imagePath = "image";
 
     /**
      * 文件目录
      */
-    private String filePath;
+    private String filePath = "file";
 
     /**
      * 视频目录
      */
-    private String videoPath;
+    private String videoPath = "video";
 
     /**
      * 非永久文件过期天数
      */
-    private Integer expireIn;
+    private Integer expireIn = 7;
 
     /**
      * 地域：腾讯云如 ap-guangzhou；七牛如 huadong/huabei/huanan/auto

@@ -61,5 +61,10 @@ storage:
   endpoint: ${MINIO_URL}
   access-key: ${MINIO_USERNAME}
   secret-key: ${MINIO_PASSWORD}
-  bucket-name: law-im-bucket
+  bucket-name: law-im-buckets
+  imagePath: image
+  filePath: file
+  videoPath: video
+  expireIn: 7
+  domain: ${MINIO_URL}
 

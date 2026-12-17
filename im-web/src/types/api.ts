@@ -29,6 +29,10 @@ export interface UploadImageVO {
   originUrl: string
   /** 缩略图地址 */
   thumbUrl: string
+  /** 图片宽度 */
+  width?: number
+  /** 图片高度 */
+  height?: number
 }
 
 export type UserProfileDTO = Pick<UserVO, 'id' | 'userName' | 'nickName' | 'signature' | 'headImage' | 'headImageThumb'>
